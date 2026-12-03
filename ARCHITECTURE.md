@@ -7,20 +7,31 @@ layer two; this repo is built to land layer three.
 
 ```
             +-------------------------------------------------------------+
-  Claude    |  mcp_server.py   15 tools: get_*, optimise_*, solve_<company>|
+  Claude    |  mcp_server.py   25 tools: get_*, company_*, optimise_*,     |
+            |                  plan_routes, weather_windows, solve_<name>  |
   Desktop / +-------------------------------------------------------------+
   Code      |  cli.py          nbd demo | prefetch | sources              |
             +-------------------------------------------------------------+
-            |  solutions/      fusen  glitre  vegvesen  statsbygg          |
-            |                  siemens  grieg     -> Result (one shape)    |
+            |  companies.py    data/companies.yaml + Bronnoysund registry  |
+            +-------------------------------------------------------------+
+            |  solutions/      fusen  glitre  glitre_choices  vegvesen     |
+            |                  vegvesen_winter  statsbygg  siemens  grieg  |
+            |                  grieg_offshore      -> Result (one shape)   |
             +-------------------------------------------------------------+
             |  engines/        forecast.py  (seasonal naive, GBM)          |
             |                  optimise.py  (LP/MILP on scipy HiGHS)       |
             |                  anomaly.py   (rolling z, IsolationForest)   |
+            |                  ensemble.py  (Monte Carlo, common random #) |
+            |                  routing.py   (CVRP: OR-Tools, NN+2opt)      |
+            |                  weather.py   (Hs series, weather windows)   |
             +-------------------------------------------------------------+
             |  connectors/     live.py      prices, Frost, PVGIS,          |
-            |                               NVDB, Trafikkdata              |
+            |                               NVDB, Trafikkdata, Bronnoysund,|
+            |                               BarentsWatch AIS, Entur        |
+            |                  probes.py    weekly health check            |
             |                  synthetic.py seeded, same column shapes     |
+            +-------------------------------------------------------------+
+            |  vendor/offsim/  borrowed from offshore_simulations (pinned)  |
             +-------------------------------------------------------------+
             |  core/           http.py  live -> .cache -> synthetic        |
             |                  result.py  KPIs, approach, pilot, CSV       |
@@ -42,6 +53,16 @@ Every result reports `data_source` so you never present synthetic numbers as rea
 | Statsbygg | Retrofit priority under budget | Worst kWh/m2 first | Savings model (next) | 0/1 knapsack MILP | Energimerke, metering |
 | Siemens | Predictive maintenance lead time | Fixed vibration limit | z-score + IsolationForest | Alarm persistence / trade-off | Historian export |
 | Grieg | Fuel and CO2 per voyage | Leg-by-leg schedule | Fuel curve from noon reports (next) | Convex speed LP | Kystverket AIS |
+| Glitre Nett (choices) | Reinforce vs battery vs flex vs wait | Do nothing / deterministic rule | Monte Carlo over winters, growth, connections | Battery LP inside each run, paired CI | Frost, AMS |
+| Statens vegvesen (winter) | Plough and salting routes | Fixed compass districts | Snow / road temp forecast (next) | CVRP, priority-first variant | NVDB, OSM roads |
+| Grieg (offshore) | PSV fuel under North Sea weather | Full speed, wait on DP | 80 synthetic winters, sourced PSV bands | Rollout speed choice under deadline | NORA3, BarentsWatch AIS |
+
+## Data path for live numbers
+
+```
+GitHub Actions (fetch-data, daily) --reaches APIs--> .cache + registry --> release data-latest
+laptop / Claude workspace / venue:  nbd pull-data  --> .cache  --> every connector reads it as "cache"
+```
 
 ## Adding a company or a new problem on the day
 

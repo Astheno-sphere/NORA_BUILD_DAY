@@ -16,17 +16,20 @@ dependencies = [
   "scikit-learn>=1.4",
   "requests>=2.31",
   "pydantic>=2.5",
-  "scipy>=1.11",   # scipy.optimize.milp / linprog run the HiGHS solver: no extra install
+  "scipy>=1.11",
+  "pyyaml>=6",   # scipy.optimize.milp / linprog run the HiGHS solver: no extra install
 ]
 
 [project.optional-dependencies]
 ml = ["lightgbm>=4.0", "statsmodels>=0.14"]
+routing = ["ortools>=9.10"]
+ais = ["movingpandas>=0.20", "pyais>=2.6", "geopandas>=0.14"]
 energy = ["pvlib>=0.11"]
 geo = ["geopandas>=0.14", "osmnx>=1.9"]
 grid = ["pandapower>=2.14"]
 mcp = ["mcp>=1.2"]
 dev = ["pytest>=8"]
-all = ["nbd[ml,energy,mcp,dev]"]
+all = ["nbd[ml,energy,routing,mcp,dev]"]
 
 [project.scripts]
 nbd = "nbd.cli:main"
@@ -34,6 +37,9 @@ nbd-mcp = "nbd.mcp_server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+nbd = ["data/*.yaml", "data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

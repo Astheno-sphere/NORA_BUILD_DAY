@@ -15,9 +15,12 @@ except ImportError:  # mcp 1.x
 
 import numpy as np
 
+from . import companies as co
 from .connectors import REGISTRY, live
 from .engines.optimise import battery_dispatch, knapsack_select, speed_plan
-from .solutions import SOLUTIONS
+from .engines.routing import distance_matrix, solve_cvrp
+from .engines.weather import weather_windows as _windows
+from .solutions import COMPANY_OF, SOLUTIONS
 
 mcp = _Server(
     "nora-build-day",
@@ -70,7 +73,56 @@ def get_traffic_points(county: int = 15) -> str:
     return _df(*live.traffic_points(county))
 
 
+@mcp.tool()
+def get_company_registry(name: str = "", orgnr: str = "") -> str:
+    """Look a Norwegian company up in Bronnoysund Enhetsregisteret by orgnr or name."""
+    rec, src = live.brreg_lookup(orgnr or None, name or None)
+    return json.dumps({"source": src, "record": rec}, ensure_ascii=False)
+
+
+@mcp.tool()
+def get_ais_positions(west: float = 2.0, south: float = 59.5, east: float = 6.0, north: float = 62.0) -> str:
+    """Latest AIS vessel positions in a bbox from BarentsWatch (needs BW_CLIENT_ID/SECRET)."""
+    return _df(*live.barentswatch_ais((west, south, east, north)))
+
+
+@mcp.tool()
+def get_departures(stop_place_id: str = "NSR:StopPlace:58366", n: int = 10) -> str:
+    """Next public transport departures from an Entur stop place (default Oslo S)."""
+    return _df(*live.entur_departures(stop_place_id, n))
+
+
+# ----------------------------------------------------------------- company database
+@mcp.tool()
+def list_companies() -> str:
+    """The six event companies, sorted by priority, with their demo solutions."""
+    return json.dumps([{"key": k, "name": c["name"], "sector": c["sector"], "priority": c.get("priority"),
+                        "solutions": [s for s, ck in COMPANY_OF.items() if ck == k]} for k, c in co.ranked()],
+                      ensure_ascii=False)
+
+
+@mcp.tool()
+def company_profile(key: str) -> str:
+    """Facts with sources, hypotheses, questions to ask, data sources and solutions for one company key."""
+    return json.dumps(co.profile(key), ensure_ascii=False, default=str)
+
+
 # ----------------------------------------------------------------- solver tools
+@mcp.tool()
+def plan_routes(lon: list[float], lat: list[float], demand: list[float], capacity: float, n_vehicles: int,
+                max_route_km: float = 0.0) -> str:
+    """Capacitated VRP. Index 0 is the depot. Returns routes (node indices) and total km."""
+    D = distance_matrix(np.array(lon), np.array(lat))
+    routes, info = solve_cvrp(D, np.array(demand), capacity, n_vehicles,
+                              max_route=max_route_km if max_route_km > 0 else float("inf"))
+    return json.dumps({"routes": routes, **{k: v for k, v in info.items()}}, default=float)
+
+
+@mcp.tool()
+def weather_windows(hs_m: list[float], limit_hs: float = 4.5, min_hours: int = 6) -> str:
+    """Periods (start_h, end_h) where wave height stays below a limit for at least min_hours."""
+    return json.dumps(_windows(np.array(hs_m), limit_hs, min_hours))
+
 @mcp.tool()
 def optimise_battery(prices: list[float], load_kw: list[float], pv_kw: list[float] | None = None,
                      cap_kwh: float = 500, p_kw: float = 250, peak_tariff_nok_per_kw: float = 0) -> str:

@@ -1,0 +1,124 @@
+# Company database for NORA Problem-Solving Day, 16 Dec 2026.
+#
+# Rules
+#  - `facts` carry a source. Anything without one lives under `hypotheses` or `to_ask`.
+#  - `registry` is filled by `nbd companies --enrich` (Brønnøysund API). It runs on GitHub Actions
+#    (workflow fetch-data) because the Claude workspace cannot reach data.brreg.no. Do not hand-edit.
+#  - No company logos in this repo: they are trademarks. Names only.
+
+event:
+  name: "Problem-Solving Day: AI Students Meet Companies"
+  organisers: [Digital Norway, NORA]
+  date: "2026-12-16"
+  time: "10:00-14:00"
+  venue: "Domus Bibliotheca, Karl Johans gate 47, 0162 Oslo"
+  url: "https://www.nora.ai/events/2026/industry-day.html"
+  format: "6 company pitches (10:10-10:50), roundtables 20 min each (10:50-13:00), lunch and networking 13:05-14:00"
+  rules: ["Binding registration, 1000 NOK no-show fine", "Travel stipend up to 2500 NOK for first 20 from outside Oslo: wait for confirmation"]
+
+companies:
+  vegvesen:
+    name: Statens vegvesen
+    search_name: "STATENS VEGVESEN"
+    sector: Public road authority
+    priority: 1
+    facts:
+      - text: "Won Digitaliseringsprisen 2026 for 'Risikokurve', an AI solution that finds road stretches with high risk of serious accidents"
+        source: "https://www.vegvesen.no/om-oss/presse/aktuelt/2026/06/digipris-2026/"
+      - text: "Innovation lab works on machine learning for automated image recognition in bridge inspection"
+        source: "https://www.vegvesen.no/om-oss/jobb/medarbeiderne-vare-forteller/leder-vegvesenets-forste-steg-mot-ki-drevet-bruinspeksjon"
+      - text: "Central partner in the new NTNU-led national AI research centre for transport (75 MNOK, Sep 2026)"
+        source: "https://www.regjeringen.no/no/aktuelt/transport-75-millioner-kroner-til-nytt-forskningssenter-for-kunstig-intelligens/id3173609/"
+    hypotheses:
+      - "From risk map to funded measures under a budget (optimisation on top of Risikokurve)"
+      - "Winter maintenance routing and priority roads"
+      - "Bridge and tunnel inspection prioritisation from image-based condition data"
+    to_ask:
+      - "After Risikokurve ranks stretches, how are measures and budget decided today?"
+      - "Do contract areas (driftskontrakter) share plough GPS logs with you?"
+    data_sources: [nvdb_objects, traffic_points, traffic_hourly, entur_departures]
+    solutions: [vegvesen, vegvesen_winter]
+
+  glitre:
+    name: Glitre Nett
+    search_name: "GLITRE NETT"
+    sector: Electricity distribution grid (DSO)
+    priority: 2
+    facts: []
+    hypotheses:
+      - "Connection queue and congested feeders: reinforce, battery, or flexibility contract"
+      - "Load forecasting from AMS meter data and temperature"
+      - "Fault prediction on cables and transformers"
+    to_ask:
+      - "How long is the connection queue, and which substation hurts most?"
+      - "Do you buy flexibility today (local flex market), and at what price?"
+    data_sources: [temperature, spot_prices]
+    solutions: [glitre, glitre_choices]
+    verify: ["Service area and HQ after the 2022 merger: check registry block after enrich"]
+
+  fusen:
+    name: Solenergi FUSen
+    search_name: "SOLENERGI FUSEN"
+    sector: Commercial rooftop solar and battery
+    priority: 3
+    facts:
+      - text: "Delivers grid-connected solar for commercial buildings in Norway, founded 2012"
+        source: "https://village.ai/company/fusen"
+      - text: "Organisation number 999009123 (third-party registry mirror, confirm with enrich)"
+        source: "https://21st.ai/en/companies/682319/no/oslo/wholesale-trade-except-of-motor-vehicles-and-motorcycles/org-number-999009123-solenergi-fusen-as/summary"
+    orgnr: "999009123"
+    hypotheses:
+      - "Battery sizing next to PV: peak tariff plus arbitrage"
+      - "Yield forecasting and fault detection across the installed fleet"
+      - "Roof screening from aerial imagery and building data"
+    to_ask:
+      - "Is the battery question asked before or after the PV sale?"
+      - "Do you have production data from installed plants (inverter portals)?"
+    data_sources: [pv_production, spot_prices, temperature]
+    solutions: [fusen]
+
+  statsbygg:
+    name: Statsbygg
+    search_name: "STATSBYGG"
+    sector: State building commissioner, property manager and developer
+    priority: 4
+    facts: []
+    hypotheses:
+      - "Retrofit prioritisation across the portfolio under a budget"
+      - "Energy anomaly detection from building metering"
+      - "Search and Q&A over project documents and BIM (RAG)"
+      - "Cost and schedule overrun prediction on construction projects"
+    to_ask:
+      - "How is retrofit order set today, and is there metered data per building?"
+    data_sources: []
+    solutions: [statsbygg]
+
+  siemens:
+    name: Siemens
+    search_name: "SIEMENS AS"
+    sector: Industrial technology (which unit attends is unknown)
+    priority: 5
+    facts: []
+    hypotheses:
+      - "Predictive maintenance and anomaly detection on industrial time series"
+      - "Industrial copilots over manuals and work orders"
+    to_ask:
+      - "Which Siemens unit: Digital Industries, Smart Infrastructure, Mobility, or Siemens Energy (separate company)?"
+      - "Are failures linked to work orders? Without labels, lead time cannot be measured"
+    data_sources: []
+    solutions: [siemens]
+
+  grieg:
+    name: Grieg
+    search_name: "GRIEG"
+    sector: Bergen-based family group (maritime and related businesses; which company attends is unknown)
+    priority: 6
+    facts: []
+    hypotheses:
+      - "Voyage speed and fuel, CII and EU ETS exposure"
+      - "Weather-aware offshore and coastal operations"
+    to_ask:
+      - "Which Grieg company is presenting, and is the arrival constraint per port or per voyage?"
+      - "Do you have noon reports or engine logs per vessel?"
+    data_sources: [barentswatch_ais]
+    solutions: [grieg, grieg_offshore]

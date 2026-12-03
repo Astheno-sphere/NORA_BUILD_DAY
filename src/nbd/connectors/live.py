@@ -135,3 +135,64 @@ def traffic_hourly(point_id: str, start: str = "2026-11-01T00:00:00+01:00", end:
         return df, src
     except (TypeError, KeyError):
         return pd.DataFrame(columns=["time", "volume"]), "synthetic"
+
+
+# ---------------------------------------------------------------- Brønnøysund Enhetsregisteret
+BRREG_URL = "https://data.brreg.no/enhetsregisteret/api/enheter"
+
+
+def _brreg_record(e: dict) -> dict:
+    addr = e.get("forretningsadresse") or {}
+    return {
+        "orgnr": e.get("organisasjonsnummer"), "name": e.get("navn"),
+        "form": (e.get("organisasjonsform") or {}).get("kode"), "employees": e.get("antallAnsatte"),
+        "industry": (e.get("naeringskode1") or {}).get("beskrivelse"),
+        "nace": (e.get("naeringskode1") or {}).get("kode"),
+        "address": ", ".join(addr.get("adresse") or []), "postcode": addr.get("postnummer"),
+        "city": addr.get("poststed"), "municipality": addr.get("kommune"), "website": e.get("hjemmeside"),
+        "founded": e.get("stiftelsesdato"),
+    }
+
+
+def brreg_lookup(orgnr: str | None = None, name: str | None = None) -> tuple[dict | None, str]:
+    """One company from the register: by orgnr if given, else the largest match on name."""
+    if orgnr:
+        data, src = get_json(f"{BRREG_URL}/{orgnr}")
+        if data and data.get("organisasjonsnummer"):
+            return _brreg_record(data), src
+    if name:
+        data, src = get_json(BRREG_URL, params={"navn": name, "size": 20})
+        hits = ((data or {}).get("_embedded") or {}).get("enheter") or []
+        if hits:
+            best = max(hits, key=lambda e: e.get("antallAnsatte") or 0)
+            return _brreg_record(best), src
+    return None, "none"
+
+
+# ---------------------------------------------------------------- BarentsWatch AIS (vendored offsim client)
+def barentswatch_ais(bbox: tuple[float, float, float, float] | None = None) -> tuple[pd.DataFrame, str]:
+    """Latest AIS positions (needs BW_CLIENT_ID / BW_CLIENT_SECRET). bbox = (west, south, east, north)."""
+    from ..vendor.offsim import barentswatch as bw
+    from ..vendor.offsim import ais
+    if settings().offline or not bw.credentials_available():
+        return pd.DataFrame(columns=["mmsi", "timestamp", "lon", "lat", "sog", "cog", "ship_type"]), "synthetic"
+    try:
+        recs = bw.normalise_records(bw.BarentsWatch().latest())
+        df = ais.load_ais(pd.DataFrame(recs))
+        if bbox:
+            df = ais.filter_ais(df, bbox=bbox)
+        return df, "live"
+    except Exception:
+        return pd.DataFrame(columns=["mmsi", "timestamp", "lon", "lat", "sog", "cog", "ship_type"]), "synthetic"
+
+
+# ---------------------------------------------------------------- Entur departures (vendored offsim client)
+def entur_departures(stop_place_id: str = "NSR:StopPlace:58366", n: int = 10) -> tuple[pd.DataFrame, str]:
+    """Next departures from a stop place (default: Oslo S). Needs ENTUR_CLIENT_NAME (any 'company-app' string)."""
+    from ..vendor.offsim import entur
+    if settings().offline:
+        return pd.DataFrame(), "synthetic"
+    try:
+        return entur.departures(stop_place_id, n), "live"
+    except Exception:
+        return pd.DataFrame(), "synthetic"
