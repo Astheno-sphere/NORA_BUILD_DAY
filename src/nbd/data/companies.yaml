@@ -44,7 +44,13 @@ companies:
     search_name: "GLITRE NETT"
     sector: Electricity distribution grid (DSO)
     priority: 2
-    facts: []
+    facts:
+      - text: "Norway's second-largest grid company: 425,000 customers, more than 37,000 km of regional and distribution grid, 159 transformer/switching stations, over 15,000 substations, 460 employees, head office in Drammen (March 2026, after the Norgesnett merger)"
+        source: "https://www.glitrenett.no/aktuelt/glitre-nett-vokser"
+      - text: "Formed by the 2022 merger of Glitre Energi and Agder Energi under parent A Energi AS; Glitre Nett AS registered 8 Dec 2022, new organisation operative 7 Mar 2023; wholly owned by A Energi AS and operates only grid business as a regulated monopoly"
+        source: "https://cdn.sanity.io/files/51ryzc9t/production/edbfa2ac67bd0df461f68db284d74ec968bc8653.pdf"
+      - text: "After the Norgesnett merger (legally merged Nov 2025) the service area covers Agder, parts of Akershus, Askoy, Buskerud, Hadeland and parts of Ostfold, with over 38,000 km of grid"
+        source: "https://cdn.sanity.io/files/51ryzc9t/production/a3639dd77ac631b49cc642cd55090db57cd7e8b8.pdf"
     hypotheses:
       - "Connection queue and congested feeders: reinforce, battery, or flexibility contract"
       - "Load forecasting from AMS meter data and temperature"
@@ -54,7 +60,7 @@ companies:
       - "Do you buy flexibility today (local flex market), and at what price?"
     data_sources: [temperature, spot_prices]
     solutions: [glitre, glitre_choices]
-    verify: ["Service area and HQ after the 2022 merger: check registry block after enrich"]
+    verify: ["Registry block (orgnr/employees) still to confirm via enrich; service area and HQ Drammen sourced 2026-12-04"]
 
   fusen:
     name: Solenergi FUSen
@@ -82,7 +88,13 @@ companies:
     search_name: "STATSBYGG"
     sector: State building commissioner, property manager and developer
     priority: 4
-    facts: []
+    facts:
+      - text: "State advisor, building commissioner (byggherre) and property manager for state agencies, with roots to 1816; leads around 100 building projects at any time in Norway and abroad"
+        source: "https://www.statsbygg.no/om-oss/virksomheten-var/"
+      - text: "Manages over 2,000 buildings in Norway and abroad through the state rent scheme (Statens husleieordning); about 950 employees, head office Oslo with offices in Porsgrunn, Bergen, Trondheim and Tromso"
+        source: "https://www.statsbygg.no/om-oss/virksomheten-var/"
+      - text: "Year-end 2025: 3 million sqm across 2,156 buildings at home and abroad; 2025 investment level NOK 13.6bn; 15 of 16 building projects completed on or under the cost frame in 2025"
+        source: "https://dok.statsbygg.no/wp-content/uploads/2026/06/aarsrapport2025.pdf"
     hypotheses:
       - "Retrofit prioritisation across the portfolio under a budget"
       - "Energy anomaly detection from building metering"
@@ -98,7 +110,13 @@ companies:
     search_name: "SIEMENS AS"
     sector: Industrial technology (which unit attends is unknown)
     priority: 5
-    facts: []
+    facts:
+      - text: "Siemens AS consists of two business areas, Digital Industries and Smart Infrastructure; Siemens Mobility AS, Siemens Healthcare AS and Siemens Financial Services AB are separate sister companies (Annual Report 2025)"
+        source: "http://assets.new.siemens.com/siemens/assets/api/uuid:d8a23ba6-7879-4335-b0c7-4c2bbac959a6/2025-Annual-Report-EN-spread_original.pdf"
+      - text: "Siemens AS turnover approximately NOK 2.4bn with around 472 full-time employees; Oslo head office moved in Nov 2025 to Construction City, Ulven, plus 19 other locations across Norway (Annual Report 2025)"
+        source: "http://assets.new.siemens.com/siemens/assets/api/uuid:d8a23ba6-7879-4335-b0c7-4c2bbac959a6/2025-Annual-Report-EN-spread_original.pdf"
+      - text: "Siemens Group is headquartered in Munich, founded 1847; it develops digital twins and uses AI to simulate, optimise, monitor and secure electricity infrastructure, buildings and industry, on the open Siemens Xcelerator platform"
+        source: "http://assets.new.siemens.com/siemens/assets/api/uuid:d8a23ba6-7879-4c2bbac959a6/2025-Annual-Report-EN-spread_original.pdf"
     hypotheses:
       - "Predictive maintenance and anomaly detection on industrial time series"
       - "Industrial copilots over manuals and work orders"
@@ -113,7 +131,13 @@ companies:
     search_name: "GRIEG"
     sector: Bergen-based family group (maritime and related businesses; which company attends is unknown)
     priority: 6
-    facts: []
+    facts:
+      - text: "Family-owned maritime group founded in 1884 in Bergen by Joachim Grieg as a ship brokerage; head office Grieg Gaarden, Bergen; today led by the 4th and 5th generations of the Grieg family"
+        source: "https://grieg.no/about-us/our-history/"
+      - text: "Owned 75% by Grieg Maturitas AS (Grieg family holding) and 25% by the non-profit Grieg Foundation (established 2002)"
+        source: "https://grieg.no/wp-content/uploads/Grieg-Group-Transparency-Act-2023.pdf"
+      - text: "Group companies include Grieg Maritime Group (Grieg Green, Grieg Edge, Grieg Star; co-owner of the G2 Ocean open-hatch pool, established 2017 as a Gearbulk/Grieg Star joint venture), Grieg Logistics, Grieg Shipbrokers and Grieg Seafood/Aqua; which Grieg company attends NORA is unknown"
+        source: "https://grieg.no/wp-content/uploads/Grieg-Group-Transparency-Act-2023.pdf"
     hypotheses:
       - "Voyage speed and fuel, CII and EU ETS exposure"
       - "Weather-aware offshore and coastal operations"
