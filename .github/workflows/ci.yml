@@ -1,0 +1,45 @@
+name: ci
+
+# Every push and PR: install, compile, test, run all demos offline, list MCP tools.
+on:
+  push:
+    branches: [main, "build/**", "scaffold/**", "claude/**", "agent/**"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -e ".[all]"
+      - run: python -m compileall -q src
+      - run: pytest -q
+      - name: Offline demos (the venue Wi-Fi test)
+        run: NBD_OFFLINE=1 nbd demo all
+      - name: MCP server starts and lists tools
+        run: |
+          python - <<'PY'
+          import asyncio
+          from nbd.mcp_server import mcp
+          tools = asyncio.run(mcp.list_tools())
+          print(len(tools), "tools")
+          assert len(tools) >= 20
+          PY
+      - uses: actions/upload-artifact@v4
+        if: matrix.python == '3.12'
+        with:
+          name: demo-results
+          path: out/

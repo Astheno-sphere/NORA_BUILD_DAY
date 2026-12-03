@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 140" width="1160" height="280" role="img" aria-label="NORA Build Day">
+<rect width="580" height="140" fill="#F6F1E7"/>
+<g transform="translate(10,10)">
+  <rect x="2" y="2" width="116" height="116" rx="22" fill="#24242A"/>
+  <line x1="60" y1="60" x2="60.0" y2="26.0" stroke="#F6F1E7" stroke-opacity=".18" stroke-width="1.2"/><line x1="60" y1="60" x2="89.4" y2="43.0" stroke="#F6F1E7" stroke-opacity=".18" stroke-width="1.2"/><line x1="60" y1="60" x2="89.4" y2="77.0" stroke="#F6F1E7" stroke-opacity=".18" stroke-width="1.2"/><line x1="60" y1="60" x2="60.0" y2="94.0" stroke="#F6F1E7" stroke-opacity=".18" stroke-width="1.2"/><line x1="60" y1="60" x2="30.6" y2="77.0" stroke="#F6F1E7" stroke-opacity=".18" stroke-width="1.2"/><line x1="60" y1="60" x2="30.6" y2="43.0" stroke="#F6F1E7" stroke-opacity=".18" stroke-width="1.2"/>
+  <path d="M60,60 L60.0,26.0 L89.4,43.0 L89.4,77.0 L60.0,94.0 L30.6,77.0 L30.6,43.0 L60,60" fill="none" stroke="#C9A227" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+  <circle cx="60.0" cy="26.0" r="5.2" fill="#24242A" stroke="#C9A227" stroke-width="2"/><circle cx="89.4" cy="43.0" r="5.2" fill="#24242A" stroke="#C9A227" stroke-width="2"/><circle cx="89.4" cy="77.0" r="5.2" fill="#24242A" stroke="#C9A227" stroke-width="2"/><circle cx="60.0" cy="94.0" r="5.2" fill="#24242A" stroke="#C9A227" stroke-width="2"/><circle cx="30.6" cy="77.0" r="5.2" fill="#24242A" stroke="#C9A227" stroke-width="2"/><circle cx="30.6" cy="43.0" r="5.2" fill="#24242A" stroke="#C9A227" stroke-width="2"/>
+  <rect x="52" y="52" width="16" height="16" rx="2" transform="rotate(45 60 60)" fill="#6B1E2E" stroke="#F6F1E7" stroke-width="1.6"/>
+</g>
+<text x="152" y="66" font-family="Montserrat, 'Helvetica Neue', Arial, sans-serif" font-weight="800" font-size="40" letter-spacing="2" fill="#24242A">NORA</text>
+<text x="298" y="66" font-family="Montserrat, 'Helvetica Neue', Arial, sans-serif" font-weight="300" font-size="40" letter-spacing="2" fill="#6B1E2E">BUILD DAY</text>
+<rect x="152" y="80" width="64" height="3" fill="#C9A227"/>
+<text x="152" y="106" font-family="Montserrat, 'Helvetica Neue', Arial, sans-serif" font-weight="600" font-size="13" letter-spacing="3.2" fill="#24242A" fill-opacity=".78">BASELINE  /  PREDICT  /  OPTIMISE</text>
+<text x="152" y="126" font-family="Montserrat, 'Helvetica Neue', Arial, sans-serif" font-weight="500" font-size="11" letter-spacing="1.4" fill="#24242A" fill-opacity=".55">Oslo, 16 Dec 2026  |  Astheno-sphere</text>
+</svg>

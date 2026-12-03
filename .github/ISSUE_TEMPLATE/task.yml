@@ -1,0 +1,17 @@
+name: Task
+description: A unit of work for a human or an agent
+labels: [task]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [connector, engine, solution, mcp, cli, ci, docs, company-db]
+    validations: { required: true }
+  - type: input
+    id: company
+    attributes: { label: Company (if any), placeholder: "vegvesen, glitre, fusen, statsbygg, siemens, grieg" }
+  - type: textarea
+    id: goal
+    attributes: { label: Goal and done-criteria, description: "What exists when this is finished, and how we check it" }
+    validations: { required: true }

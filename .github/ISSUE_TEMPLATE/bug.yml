@@ -1,0 +1,8 @@
+name: Bug
+description: Something breaks or gives a wrong number
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "Command, output, expected result" }
+    validations: { required: true }

@@ -1,0 +1,43 @@
+name: live-check
+
+# Weekly: does every external source still answer in the shape the code expects?
+# Writes docs/LIVE_STATUS.md to the job summary and opens (or comments on) an issue when a probe fails.
+on:
+  schedule:
+    - cron: "41 3 * * 1"          # Mondays 03:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FROST_CLIENT_ID: ${{ secrets.FROST_CLIENT_ID }}
+      BW_CLIENT_ID: ${{ secrets.BARENTSWATCH_AIS_CLIENT_ID }}
+      BW_CLIENT_SECRET: ${{ secrets.BARENTSWATCH_AIS_CLIENT_SECRET }}
+      ENTUR_CLIENT_NAME: ${{ vars.ENTUR_CLIENT_NAME || 'astheno-nbd' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+      - id: probe
+        run: |
+          set +e
+          nbd probe --md LIVE_STATUS.md
+          echo "rc=$?" >> "$GITHUB_OUTPUT"
+          cat LIVE_STATUS.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Open or update issue on failure
+        if: steps.probe.outputs.rc != '0'
+        run: |
+          n=$(gh issue list --label live-check --state open --json number -q '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" -F LIVE_STATUS.md
+          else gh label create live-check --color B60205 2>/dev/null || true
+               gh issue create --title "live-check: a data source failed" --label live-check -F LIVE_STATUS.md; fi

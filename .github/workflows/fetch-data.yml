@@ -1,0 +1,52 @@
+name: fetch-data
+
+# GitHub's runners can reach the Norwegian APIs; the Claude workspace and venue Wi-Fi may not.
+# This job fills .cache/ with live responses, enriches the company registry from Brønnøysund,
+# and publishes both as the release `data-latest`. Anyone then runs `nbd pull-data`.
+on:
+  schedule:
+    - cron: "17 4 * * *"          # daily 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fetch-data
+  cancel-in-progress: false
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NBD_CACHE_DIR: .cache
+      FROST_CLIENT_ID: ${{ secrets.FROST_CLIENT_ID }}
+      BW_CLIENT_ID: ${{ secrets.BARENTSWATCH_AIS_CLIENT_ID }}
+      BW_CLIENT_SECRET: ${{ secrets.BARENTSWATCH_AIS_CLIENT_SECRET }}
+      ENTUR_CLIENT_NAME: ${{ vars.ENTUR_CLIENT_NAME || 'astheno-nbd' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[all]"
+      - name: Prefetch every connector
+        run: nbd prefetch | tee prefetch.txt
+      - name: Enrich company registry (Brønnøysund)
+        run: nbd companies --enrich | tee enrich.txt
+      - name: Pack
+        run: |
+          mkdir -p pack/cache pack/registry
+          cp -r .cache/. pack/cache/ 2>/dev/null || true
+          cp src/nbd/data/companies_registry.json pack/registry/ 2>/dev/null || true
+          cp prefetch.txt enrich.txt pack/
+          tar -czf nbd-cache.tar.gz -C pack .
+      - name: Publish release data-latest
+        run: |
+          gh release view data-latest >/dev/null 2>&1 || \
+            gh release create data-latest --title "Data cache (auto)" --notes "Built by fetch-data. Use: nbd pull-data" --prerelease
+          gh release upload data-latest nbd-cache.tar.gz --clobber
+          { echo '```'; cat prefetch.txt enrich.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
