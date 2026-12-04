@@ -7,8 +7,8 @@
   "meta": {
     "title": "NORA Build Day \u2014 Decision Engine Architecture",
     "subtitle": "Problem statement in, defended decision out. Offline at the table, online at home. Tools: docs/TOOLS.md",
-    "output": "nora-architecture-v3.html",
-    "quality_profile": "showcase",
+    "output": "nora-architecture-v4.html",
+    "quality_profile": "standard",
     "locale": "en"
   },
   "components": [
