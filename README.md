@@ -87,3 +87,25 @@ Secrets to add (Settings, Secrets and variables, Actions): `FROST_CLIENT_ID`,
 
 See [ARCHITECTURE.md](ARCHITECTURE.md). Resume state for multi-session work:
 [STATE.md](STATE.md). Table playbook: [docs/PLAYBOOK.md](docs/PLAYBOOK.md).
+
+## Architecture (v2, 2026-12-04)
+
+Interactive diagram (Archify, offline HTML): `docs/architecture.html`
+(source: `docs/architecture-candidate.json`, regenerate with
+`node bin/archify.mjs finalize architecture docs/architecture-candidate.json docs/architecture.html`).
+
+Layers, each importing only below it: **L0 sources** (NVDB, Trafikkdata,
+Frost, PVGIS, prices, AIS, Entur, brreg) → **L1 canonical** (Parquet +
+Pandera schemas, DuckDB) → **L2 predict** (baseline → GBM → conformal) →
+**L3 simulate** (ensemble with common random numbers, replay) →
+**L4 optimise** (HiGHS LP/MILP, OR-Tools CVRP, closed-loop regret ladder) →
+**L5 gates** (G0–G6, `report.json` or refuse) → **L6 deliver** (Decision
+Card, one-file brief <2 s, 48 h follow-up). Three machines: GitHub Actions
+is the network arm (fetch-data, live-check, CI), the laptop is the offline
+venue machine (`NBD_OFFLINE=1`, precomputed break-even surfaces, <60 s per
+demo), the VM builds and verifies (CI is the executor). MCP (`nbd-mcp`,
+25 tools) and CLI (`nbd`) drive the same engine. Rust kernels (PyO3) are
+planned accelerators behind the same contracts, after profiling.
+
+Reality tags per module: `docs/LEDGER.md`. Problem contracts:
+`problems/*.yaml` (one per demo; the spec every agent reads).

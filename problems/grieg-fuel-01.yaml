@@ -1,0 +1,12 @@
+id: grieg-fuel-01
+company: grieg
+decision: "Speed policy under weather winters"
+decider: "operasjonssjef"
+baseline: {name: current practice, source: ask, status: assumption}
+options: [fixed_speed, weather_routed, forecast_skill]
+scenarios: {axes: [weather_year, demand_class], n: 60, seed: 42}
+kpis: [fuel_t_per_voyage, delay_hours]
+constraints: [offline_at_table, under_60s, gates_G0_G6_pass]
+data: {entities: [], series: [], tree: "company/problem/{entities,series,scenarios,runs,evidence}"}
+reality: synthetic   # see docs/LEDGER.md; cut from pitch if still synthetic on 2026-12-12
+pilot: "1 route, AIS speeds + NORA3, 4 weeks"

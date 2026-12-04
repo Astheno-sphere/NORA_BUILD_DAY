@@ -1,0 +1,12 @@
+id: grieg-rotation-01
+company: grieg
+decision: "Crew/vessel rotation plan"
+decider: "planlegger"
+baseline: {name: current practice, source: ask, status: assumption}
+options: [fixed_rotation, optimised_rotation]
+scenarios: {axes: [weather_year, demand_class], n: 60, seed: 42}
+kpis: [fuel_t, unserved_days]
+constraints: [offline_at_table, under_60s, gates_G0_G6_pass]
+data: {entities: [], series: [], tree: "company/problem/{entities,series,scenarios,runs,evidence}"}
+reality: synthetic   # see docs/LEDGER.md; cut from pitch if still synthetic on 2026-12-12
+pilot: "1 fleet segment, 3 weeks"

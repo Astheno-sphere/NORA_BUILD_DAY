@@ -1,0 +1,12 @@
+id: statsbygg-retrofit-01
+company: statsbygg
+decision: "Retrofit order under a fixed budget"
+decider: "eiendomssjef"
+baseline: {name: current practice, source: ask, status: assumption}
+options: [worst_first, cheapest_kwh, portfolio_milp]
+scenarios: {axes: [weather_year, demand_class], n: 60, seed: 42}
+kpis: [gwh_saved, cost_per_kwh]
+constraints: [offline_at_table, under_60s, gates_G0_G6_pass]
+data: {entities: [], series: [], tree: "company/problem/{entities,series,scenarios,runs,evidence}"}
+reality: synthetic   # see docs/LEDGER.md; cut from pitch if still synthetic on 2026-12-12
+pilot: "20 buildings, energy labels, 3 weeks"

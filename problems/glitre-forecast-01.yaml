@@ -1,0 +1,12 @@
+id: glitre-forecast-01
+company: glitre
+decision: "How much forecast skill is worth paying for"
+decider: "driftssjef"
+baseline: {name: current practice, source: ask, status: assumption}
+options: [naive, gbm, conformal]
+scenarios: {axes: [weather_year, demand_class], n: 60, seed: 42}
+kpis: [mape, regret_nok, crossing_prob]
+constraints: [offline_at_table, under_60s, gates_G0_G6_pass]
+data: {entities: [], series: [], tree: "company/problem/{entities,series,scenarios,runs,evidence}"}
+reality: synthetic   # see docs/LEDGER.md; cut from pitch if still synthetic on 2026-12-12
+pilot: "1 station, 1 year load history, 2 weeks"
