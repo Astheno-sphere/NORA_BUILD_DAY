@@ -2,6 +2,11 @@
 
 # NORA Build Day
 
+![Decision engine architecture](assets/nora-architecture.png)
+
+*Interactive version: [docs/architecture.html](docs/architecture.html) · How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) · Reality ledger: [docs/LEDGER.md](docs/LEDGER.md) · Tool map: [docs/TOOLS.md](docs/TOOLS.md)*
+
+
 [![ci](https://github.com/Astheno-sphere/NORA_BUILD_DAY/actions/workflows/ci.yml/badge.svg)](https://github.com/Astheno-sphere/NORA_BUILD_DAY/actions/workflows/ci.yml)
 
 Toolkit for **Problem-Solving Day: AI Students Meet Companies** (NORA + Digital Norway,
