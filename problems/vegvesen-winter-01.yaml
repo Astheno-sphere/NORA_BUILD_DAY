@@ -1,0 +1,12 @@
+id: vegvesen-winter-01
+company: vegvesen
+decision: "Which plough/salting route plan per contract area"
+decider: "driftsleder"
+baseline: {name: current practice, source: ask, status: assumption}
+options: [min_km, priority_first, forecast_triggered]
+scenarios: {axes: [weather_year, demand_class], n: 60, seed: 42}
+kpis: [total_km, hours_to_clear_A_roads, unserved_segments, fuel_l]
+constraints: [offline_at_table, under_60s, gates_G0_G6_pass]
+data: {entities: [], series: [], tree: "company/problem/{entities,series,scenarios,runs,evidence}"}
+reality: synthetic   # see docs/LEDGER.md; cut from pitch if still synthetic on 2026-12-12
+pilot: "2 contract areas, GPS logs from last winter, 3 weeks"

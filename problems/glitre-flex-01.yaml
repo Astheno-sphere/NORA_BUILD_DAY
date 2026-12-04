@@ -1,0 +1,12 @@
+id: glitre-flex-01
+company: glitre
+decision: "Reinforce the feeder or buy flexibility"
+decider: "nettplanlegger"
+baseline: {name: current practice, source: ask, status: assumption}
+options: [reinforce, battery, flex]
+scenarios: {axes: [weather_year, demand_class], n: 60, seed: 42}
+kpis: [overload_hours, regret_nok, capture_rate]
+constraints: [offline_at_table, under_60s, gates_G0_G6_pass]
+data: {entities: [], series: [], tree: "company/problem/{entities,series,scenarios,runs,evidence}"}
+reality: synthetic   # see docs/LEDGER.md; cut from pitch if still synthetic on 2026-12-12
+pilot: "1 feeder, AMS hourly load, 4 weeks"

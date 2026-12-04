@@ -1,0 +1,12 @@
+id: fusen-sizing-01
+company: fusen
+decision: "Battery size vs NPV for a solar roof"
+decider: "prosjektleder"
+baseline: {name: current practice, source: ask, status: assumption}
+options: [small, medium, large]
+scenarios: {axes: [weather_year, demand_class], n: 60, seed: 42}
+kpis: [peak_kw, annual_saving_nok, npv]
+constraints: [offline_at_table, under_60s, gates_G0_G6_pass]
+data: {entities: [], series: [], tree: "company/problem/{entities,series,scenarios,runs,evidence}"}
+reality: synthetic   # see docs/LEDGER.md; cut from pitch if still synthetic on 2026-12-12
+pilot: "1 building, PVGIS + tariff, 2 weeks"

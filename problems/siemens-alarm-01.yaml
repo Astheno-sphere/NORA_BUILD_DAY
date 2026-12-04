@@ -1,0 +1,12 @@
+id: siemens-alarm-01
+company: siemens
+decision: "Alarm threshold: lead time vs false alarms"
+decider: "vedlikeholdssjef"
+baseline: {name: current practice, source: ask, status: assumption}
+options: [fixed, adaptive, ml_score]
+scenarios: {axes: [weather_year, demand_class], n: 60, seed: 42}
+kpis: [lead_hours, false_alarm_rate]
+constraints: [offline_at_table, under_60s, gates_G0_G6_pass]
+data: {entities: [], series: [], tree: "company/problem/{entities,series,scenarios,runs,evidence}"}
+reality: synthetic   # see docs/LEDGER.md; cut from pitch if still synthetic on 2026-12-12
+pilot: "1 bench dataset, 2 weeks"

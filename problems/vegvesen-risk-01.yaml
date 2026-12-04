@@ -1,0 +1,12 @@
+id: vegvesen-risk-01
+company: vegvesen
+decision: "Which road stretches get the safety budget first"
+decider: "vegforvalter"
+baseline: {name: current practice, source: ask, status: assumption}
+options: [risk_ranked, adt_weighted, worst_first]
+scenarios: {axes: [weather_year, demand_class], n: 60, seed: 42}
+kpis: [accidents_avoided, cost_per_avoided]
+constraints: [offline_at_table, under_60s, gates_G0_G6_pass]
+data: {entities: [], series: [], tree: "company/problem/{entities,series,scenarios,runs,evidence}"}
+reality: synthetic   # see docs/LEDGER.md; cut from pitch if still synthetic on 2026-12-12
+pilot: "1 fylke, NVDB 570+540 extract, 2 weeks"
