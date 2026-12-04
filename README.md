@@ -109,3 +109,23 @@ planned accelerators behind the same contracts, after profiling.
 
 Reality tags per module: `docs/LEDGER.md`. Problem contracts:
 `problems/*.yaml` (one per demo; the spec every agent reads).
+
+## How it works / how to use it
+
+Full explanation, step by step: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
+Short version: a problem in plain words becomes a Decision Card; Actions
+fetches Norwegian data at home (live → cache → synthetic, always labelled);
+baseline → ML → conformal prediction; ensemble simulation on shared futures;
+HiGHS/OR-Tools optimisation planned on the forecast and paid on the truth
+(closed-loop regret ladder); gates G0–G6 refuse any number that has not
+earned it; a one-file brief renders offline in under 2 seconds, and the
+company gets a 48-hour follow-up recomputed from their own numbers.
+
+Discoverability keywords: decision engine, operations research, robust
+optimisation, closed-loop evaluation, regret, break-even analysis,
+Norwegian open data, NVDB, Frost, AIS, MCP, offline-first, reproducible
+simulation, Problem-Solving Day, NORA, Digital Norway.
+
+Reality check: [docs/LEDGER.md](docs/LEDGER.md) · Tool map:
+[docs/TOOLS.md](docs/TOOLS.md) · Problem contracts: `problems/*.yaml` ·
+Diagram: `docs/architecture.html`.
