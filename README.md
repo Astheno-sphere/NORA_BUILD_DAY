@@ -2,7 +2,7 @@
 
 # NORA Build Day
 
-![Decision engine architecture](assets/nora-architecture.png)
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/arch-dark.svg"><img alt="Decision engine architecture" src="assets/arch-light.svg"></picture>
 
 *Interactive version: [docs/architecture.html](docs/architecture.html) · How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) · Reality ledger: [docs/LEDGER.md](docs/LEDGER.md) · Tool map: [docs/TOOLS.md](docs/TOOLS.md)*
 
