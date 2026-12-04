@@ -30,3 +30,26 @@ same PR that changes a module's data source; gates read it (G4 provenance).
 
 Rule: a number may be spoken at a table only if its module is `live-real`
 or `cached-real` AND its run passed gates G0-G6 with a run_id.
+
+## Verified live state (checked 2026-12-05)
+
+fetch-data run 47348220726 (schedule, 2026-12-04 19:23 IST, main e9f32fc,
+succeeded in 1m 11s). Per-connector table from the run summary:
+
+| Connector | Status |
+|---|---|
+| SSB | OK |
+| Norges Bank | OK |
+| Statens vegvesen | OK |
+| Entur | OK |
+| Met Norway | -- |
+| Kartverket | OK |
+| LREG | -- |
+| Brønnøysund | OK |
+
+Release data-latest: nbd-cache.tar.gz 293 KB, sha256
+5c88295f93e12426693c2da989c86b91a4a58a53e4fff196d295aef62ecc00b7.
+6 of 8 connectors answered live; Met Norway and LREG did not (Frost secret
+not yet set is the likely cause for Met Norway). The prefetch table lives
+only in the run step-summary today; publishing it as a release asset is the
+next fix so the ledger is machine-readable.
