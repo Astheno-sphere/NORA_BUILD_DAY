@@ -26,6 +26,7 @@ class Settings:
     offline: bool = os.getenv("NBD_OFFLINE", "0") == "1"
     cache_dir: Path = Path(os.getenv("NBD_CACHE_DIR", ".cache"))
     frost_client_id: str = os.getenv("FROST_CLIENT_ID", "")
+    frost_client_secret: str = os.getenv("FROST_CLIENT_SECRET", "")
     price_area: str = os.getenv("NBD_PRICE_AREA", "NO1")
     http_timeout: float = float(os.getenv("NBD_HTTP_TIMEOUT", "10"))
     out_dir: Path = Path(os.getenv("NBD_OUT_DIR", "out"))
@@ -37,6 +38,7 @@ def settings() -> Settings:
         offline=os.getenv("NBD_OFFLINE", "0") == "1",
         cache_dir=Path(os.getenv("NBD_CACHE_DIR", ".cache")),
         frost_client_id=os.getenv("FROST_CLIENT_ID", ""),
+        frost_client_secret=os.getenv("FROST_CLIENT_SECRET", ""),
         price_area=os.getenv("NBD_PRICE_AREA", "NO1"),
         http_timeout=float(os.getenv("NBD_HTTP_TIMEOUT", "10")),
         out_dir=Path(os.getenv("NBD_OUT_DIR", "out")),
