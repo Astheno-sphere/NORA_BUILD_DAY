@@ -72,3 +72,20 @@ def test_brief_is_offline_and_under_two_seconds():
     # Structural assertions: a corrupted/empty brief must FAIL here, not pass.
     assert h.startswith("<!doctype html>") and "<table" in h and "1" in h
     assert "synthetic" in h  # provenance label must survive into the brief
+
+def test_select_and_confirm_picks_true_winner_on_held_out_half():
+    from nbd.engines.verdict import select_and_confirm
+    rng = np.random.default_rng(3)
+    base = rng.normal(100, 5, 60)
+    costs = pd.DataFrame({"good": base, "bad": base + rng.normal(4, 1, 60), "mid": base + rng.normal(2, 1, 60)})
+    out = select_and_confirm(costs, seed=1)
+    assert out["winner"] == "good"
+    assert out["n_select"] + out["n_confirm"] == 60
+    assert out["rivals"]["bad"]["confirmed"] and out["rivals"]["bad"]["p_adj"] >= 1 / 2001
+
+
+def test_select_and_confirm_rejects_tiny_input():
+    from nbd.engines.verdict import select_and_confirm
+    with pytest.raises(ValueError):
+        select_and_confirm(pd.DataFrame({"a": [1.0], "b": [2.0]}))
+
