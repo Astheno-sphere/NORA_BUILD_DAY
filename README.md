@@ -93,6 +93,72 @@ Secrets to add (Settings, Secrets and variables, Actions): `FROST_CLIENT_ID`,
 See [ARCHITECTURE.md](ARCHITECTURE.md). Resume state for multi-session work:
 [STATE.md](STATE.md). Table playbook: [docs/PLAYBOOK.md](docs/PLAYBOOK.md).
 
+## Tools — build the engine with these
+
+The flow, layer by layer. Every tool below is in the full catalog with
+subtools, licences and where it runs: [docs/TOOLS.md](docs/TOOLS.md).
+
+**L0 Sources (live Norwegian data)** →
+![NVDB](https://img.shields.io/badge/NVDB-Statens_vegvesen-FF6B00?style=flat)
+![Frost](https://img.shields.io/badge/Frost-MET_Norway-005EB8?style=flat)
+![PVGIS](https://img.shields.io/badge/PVGIS-EU_JRC-003399?style=flat)
+![Spot prices](https://img.shields.io/badge/Spot_prices-hvakosterstrommen-FFB800?style=flat)
+![AIS](https://img.shields.io/badge/AIS-BarentsWatch-0077B6?style=flat)
+![Entur](https://img.shields.io/badge/Entur-transit-EC700C?style=flat)
+![Brønnøysund](https://img.shields.io/badge/Br%C3%B8nn%C3%B8ysund-registry-333333?style=flat)
+
+**L1 Canonical (schemas or it fails loudly)** →
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Pandas](https://img.shields.io/badge/Pandas-data-150458?logo=pandas&logoColor=white)
+![NumPy](https://img.shields.io/badge/NumPy-arrays-013243?logo=numpy&logoColor=white)
+![Pandera](https://img.shields.io/badge/Pandera-schemas-6B1E2E?style=flat)
+![Polars](https://img.shields.io/badge/Polars-fast_frames-CD792C?style=flat)
+![DuckDB](https://img.shields.io/badge/DuckDB-query-FFF000?style=flat)
+
+**L2 Predict (baseline first, then ML, honest intervals)** →
+![scikit-learn](https://img.shields.io/badge/scikit--learn-GBM-F7931E?logo=scikitlearn&logoColor=white)
+![LightGBM](https://img.shields.io/badge/LightGBM-boosting-02569B?style=flat)
+![statsforecast](https://img.shields.io/badge/statsforecast-baselines-00B4AB?style=flat)
+![MAPIE](https://img.shields.io/badge/MAPIE-conformal-7B2CBF?style=flat)
+
+**L3 Simulate (many futures, same seeds)** →
+![SimPy](https://img.shields.io/badge/SimPy-discrete_event-2E7D32?style=flat)
+![OpenCLSim](https://img.shields.io/badge/OpenCLSim-logistics-00838F?style=flat)
+![pandapower](https://img.shields.io/badge/pandapower-grid-C2185B?style=flat)
+![pvlib](https://img.shields.io/badge/pvlib-solar-F9A825?style=flat)
+![GeoPandas](https://img.shields.io/badge/GeoPandas-geo-139C5A?style=flat)
+![OSMnx](https://img.shields.io/badge/OSMnx-roads-7EBC6F?style=flat)
+
+**L4 Optimise (plan on forecast, pay on truth)** →
+![HiGHS](https://img.shields.io/badge/HiGHS-LP%2FMILP-1565C0?style=flat)
+![OR-Tools](https://img.shields.io/badge/OR--Tools-CVRP-4285F4?logo=google&logoColor=white)
+![PyVRP](https://img.shields.io/badge/PyVRP-routing-E65100?style=flat)
+![SciPy](https://img.shields.io/badge/SciPy-optimise-8CAAE6?logo=scipy&logoColor=white)
+
+**L5 Gates (no gate, no number)** → G0 schema · G1 baseline · G2 feasibility ·
+G3 closed-loop · G4 provenance · G5 offline · G6 straddle
+
+**L6 Deliver (offline at the table)** →
+![MCP](https://img.shields.io/badge/MCP-25_tools-000000?style=flat)
+![CLI](https://img.shields.io/badge/CLI-nbd-24242A?style=flat)
+![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-fetch%2FCI-2088FF?logo=githubactions&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-gates-0A9EDC?logo=pytest&logoColor=white)
+![Archify](https://img.shields.io/badge/Archify-diagrams-C9A227?style=flat)
+
+**Planned accelerators** → Rust kernels via PyO3 (profile first, contracts unchanged)
+
+## Event
+
+Built for **Problem-Solving Day: AI Students Meet Companies**, organised by
+[NORA](https://www.nora.ai/) and Digital Norway, 16 Dec 2026, Domus
+Bibliotheca, Oslo.
+
+<p align="center"><img src="assets/nora-ai-logo.png" alt="NORA.ai" width="220"></p>
+
+*NORA.ai logo © NORA (Norwegian Artificial Intelligence Research Consortium),
+used here solely to identify the event this project was built for. This is an
+independent student project, not an official NORA publication.*
+
 ## Architecture (v2, 2026-12-04)
 
 Interactive diagram (Archify, offline HTML): `docs/architecture.html`
