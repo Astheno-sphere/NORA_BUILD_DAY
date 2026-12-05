@@ -22,6 +22,7 @@ jobs:
     env:
       NBD_CACHE_DIR: .cache
       FROST_CLIENT_ID: ${{ secrets.FROST_CLIENT_ID }}
+      FROST_CLIENT_SECRET: ${{ secrets.FROST_CLIENT_SECRET }}   
       BW_CLIENT_ID: ${{ secrets.BARENTSWATCH_AIS_CLIENT_ID }}
       BW_CLIENT_SECRET: ${{ secrets.BARENTSWATCH_AIS_CLIENT_SECRET }}
       ENTUR_CLIENT_NAME: ${{ vars.ENTUR_CLIENT_NAME || 'astheno-nbd' }}
