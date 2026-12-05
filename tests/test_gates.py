@@ -69,3 +69,6 @@ def test_brief_is_offline_and_under_two_seconds():
     h = brief_html(r.build())
     assert (time.perf_counter() - t0) < 2.0
     assert "http" not in h.replace("http-equiv", "")   # no external asset, opens from disk
+    # Structural assertions: a corrupted/empty brief must FAIL here, not pass.
+    assert h.startswith("<!doctype html>") and "<table" in h and "1" in h
+    assert "synthetic" in h  # provenance label must survive into the brief
