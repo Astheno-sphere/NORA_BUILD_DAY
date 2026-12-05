@@ -10,6 +10,7 @@ from typing import Any
 import requests
 
 from ..config import settings
+from .circuit import CIRCUIT
 
 log = logging.getLogger("nbd.http")
 UA = "nbd-nora-build-day/0.1 (github.com/Astheno-sphere/NORA_BUILD_DAY)"
@@ -31,7 +32,7 @@ def get_json(
     s = settings()
     path = s.cache_dir / f"{_key(url, params, post_json)}.json"
 
-    if not s.offline:
+    if not s.offline and CIRCUIT.allow(url):
         try:
             h = {"User-Agent": UA, "Accept": "application/json", **(headers or {})}
             if post_json is not None:
@@ -42,8 +43,10 @@ def get_json(
             data = r.json()
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(data))
+            CIRCUIT.record_success(url)
             return data, "live"
         except Exception as e:  # network down, 4xx, bad JSON: all fall through to cache
+            CIRCUIT.record_failure(url)
             log.warning("live fetch failed for %s: %s", url, e)
 
     if path.exists():
