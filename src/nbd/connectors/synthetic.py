@@ -11,7 +11,7 @@ import pandas as pd
 
 
 def hourly_index(start: str, hours: int) -> pd.DatetimeIndex:
-    return pd.date_range(start, periods=hours, freq="h", tz="Europe/Oslo")
+    return pd.date_range(start, periods=hours, freq="h", tz="UTC").tz_convert("Europe/Oslo")
 
 
 def spot_prices(start: str = "2026-12-01", hours: int = 24 * 14, seed: int = 1) -> pd.DataFrame:
@@ -86,7 +86,7 @@ def road_segments(n: int = 120, seed: int = 5) -> pd.DataFrame:
 def machine_sensors(hours: int = 24 * 30, n_assets: int = 6, seed: int = 6) -> pd.DataFrame:
     """Vibration, temperature, current for rotating equipment; two assets degrade."""
     rng = np.random.default_rng(seed)
-    idx = pd.date_range("2026-11-01", periods=hours, freq="h", tz="Europe/Oslo")
+    idx = pd.date_range("2026-11-01", periods=hours, freq="h", tz="UTC").tz_convert("Europe/Oslo")
     rows = []
     for a in range(n_assets):
         drift = np.zeros(hours)
