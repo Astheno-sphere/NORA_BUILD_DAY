@@ -55,6 +55,8 @@ def temperature(station: str = "oslo_blindern", start: str = "2026-11-01", days:
             "sources": STATIONS.get(station, station), "elements": "air_temperature",
             "referencetime": f"{start}/{end}", "timeresolutions": "PT1H",
         }, auth=(cid, settings().frost_client_secret or ""))
+        if not data:
+            print(f"temperature: Frost returned no data (src={src}); check FROST_CLIENT_ID/SECRET values")
         if data and data.get("data"):
             rows = [(r["referenceTime"], r["observations"][0]["value"]) for r in data["data"] if r.get("observations")]
             df = pd.DataFrame(rows, columns=["time", "air_temperature"])
@@ -78,7 +80,7 @@ def pv_production(lat: float = 59.91, lon: float = 10.75, kwp: float = 500.0, ye
         df = pd.DataFrame(data["outputs"]["hourly"])
         df["time"] = pd.to_datetime(df["time"], format="%Y%m%d:%H%M", utc=True).dt.tz_convert("Europe/Oslo").dt.floor("h")
         df["pv_kwh"] = df["P"] / 1000.0
-        s = pd.Timestamp(start, tz="Europe/Oslo")
+        s = pd.Timestamp(start).tz_localize("Europe/Oslo", ambiguous="NaT", nonexistent="shift_forward")
         df = df[(df["time"] >= s) & (df["time"] < s + pd.Timedelta(days=days))]
         return df[["time", "pv_kwh"]].reset_index(drop=True), src
     return syn.pv_production(start, 24 * days, kwp, lat), "synthetic"
