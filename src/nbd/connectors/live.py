@@ -54,7 +54,7 @@ def temperature(station: str = "oslo_blindern", start: str = "2026-11-01", days:
         data, src = get_json(FROST_URL, params={
             "sources": STATIONS.get(station, station), "elements": "air_temperature",
             "referencetime": f"{start}/{end}", "timeresolutions": "PT1H",
-        }, auth=(cid, ""))
+        }, auth=(cid, settings().frost_client_secret or ""))
         if data and data.get("data"):
             rows = [(r["referenceTime"], r["observations"][0]["value"]) for r in data["data"] if r.get("observations")]
             df = pd.DataFrame(rows, columns=["time", "air_temperature"])
