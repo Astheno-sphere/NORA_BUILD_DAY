@@ -7,7 +7,7 @@ correct assertion is diff > 0. Not executed on the VM; GitHub CI is the executor
 """
 import os, time
 os.environ["NBD_OFFLINE"] = "1"
-import numpy as np, pytest
+import numpy as np, pandas as pd, pytest
 from nbd.engines.regret import crossing_probability, conformal_band, soc_check
 from nbd.engines.verdict import sweep, lookup, assert_straddle
 from nbd.report import Report, Refused, brief_html, GATES
