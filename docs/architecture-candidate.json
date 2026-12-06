@@ -1,343 +1,408 @@
 {
-  "schema_version": 1,
-  "diagram_type": "architecture",
-  "layout": {
-    "mode": "auto"
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "layout": {
+  "mode": "auto"
+ },
+ "meta": {
+  "title": "NORA Build Day \u2014 Decision Engine Architecture v5",
+  "subtitle": "Problem in, defended decision out. Circuit breaker, Pandera schemas, battle tests, evals grader, split-half verdict. Offline at the table.",
+  "output": "nora-architecture-v5.html",
+  "quality_profile": "standard",
+  "locale": "en"
+ },
+ "components": [
+  {
+   "id": "companies",
+   "type": "external",
+   "label": "Six Companies",
+   "sublabel": "20 min tables, 16 Dec"
   },
-  "meta": {
-    "title": "NORA Build Day \u2014 Decision Engine Architecture",
-    "subtitle": "Problem statement in, defended decision out. Offline at the table, online at home. Tools: docs/TOOLS.md",
-    "output": "nora-architecture-v4.html",
-    "quality_profile": "standard",
-    "locale": "en"
+  {
+   "id": "arshad",
+   "type": "external",
+   "label": "Arshad + Agents",
+   "sublabel": "Claude, Nordlys, Code"
   },
-  "components": [
-    {
-      "id": "companies",
-      "type": "external",
-      "label": "Six Companies",
-      "sublabel": "20 min tables, 16 Dec"
-    },
-    {
-      "id": "arshad",
-      "type": "external",
-      "label": "Arshad + Agents",
-      "sublabel": "Claude, Nordlys, Code"
-    },
-    {
-      "id": "sources",
-      "type": "cloud",
-      "label": "L0 Sources",
-      "sublabel": "NVDB, Frost, PVGIS, AIS"
-    },
-    {
-      "id": "actions",
-      "type": "cloud",
-      "label": "GitHub Actions",
-      "sublabel": "fetch-data, live-check, CI"
-    },
-    {
-      "id": "canonical",
-      "type": "database",
-      "label": "L1 Canonical Data",
-      "sublabel": "Parquet + Pandera, DuckDB"
-    },
-    {
-      "id": "predict",
-      "type": "backend",
-      "label": "L2 Predict",
-      "sublabel": "baseline, GBM, conformal"
-    },
-    {
-      "id": "simulate",
-      "type": "backend",
-      "label": "L3 Simulate",
-      "sublabel": "ensemble CRN, replay"
-    },
-    {
-      "id": "optimise",
-      "type": "backend",
-      "label": "L4 Optimise",
-      "sublabel": "HiGHS LP/MILP, OR-Tools"
-    },
-    {
-      "id": "regret",
-      "type": "backend",
-      "label": "Closed-loop Regret",
-      "sublabel": "oracle/model/naive ladder"
-    },
-    {
-      "id": "gates",
-      "type": "security",
-      "label": "L5 Gates G0-G6",
-      "sublabel": "report.json or refuse"
-    },
-    {
-      "id": "decision",
-      "type": "backend",
-      "label": "Decision Card",
-      "sublabel": "5 verbs + break-even"
-    },
-    {
-      "id": "deliver",
-      "type": "frontend",
-      "label": "L6 Deliver",
-      "sublabel": "one-file brief, <2s"
-    },
-    {
-      "id": "mcp",
-      "type": "backend",
-      "label": "MCP Server",
-      "sublabel": "25 tools, nbd-mcp"
-    },
-    {
-      "id": "cli",
-      "type": "backend",
-      "label": "CLI nbd",
-      "sublabel": "demo, probe, pull-data"
-    },
-    {
-      "id": "ledger",
-      "type": "database",
-      "label": "Reality Ledger",
-      "sublabel": "synthetic/cached/live"
-    },
-    {
-      "id": "rust",
-      "type": "backend",
-      "label": "Rust Kernels (planned)",
-      "sublabel": "PyO3 hot loops"
-    },
-    {
-      "id": "archify",
-      "type": "frontend",
-      "label": "Archify Docs",
-      "sublabel": "this diagram, offline HTML"
-    },
-    {
-      "id": "tools_or",
-      "type": "backend",
-      "label": "OR Solvers",
-      "sublabel": "HiGHS, OR-Tools, PyVRP*"
-    },
-    {
-      "id": "tools_sim",
-      "type": "backend",
-      "label": "Simulators",
-      "sublabel": "ensemble, SimPy*, pandapower*"
-    },
-    {
-      "id": "tools_vr",
-      "type": "frontend",
-      "label": "VR / 3D (parked)",
-      "sublabel": "kepler.gl, pydeck, post-event"
-    },
-    {
-      "id": "connectors",
-      "type": "cloud",
-      "label": "Connectors",
-      "sublabel": "8 probes, live>cache>synthetic"
-    }
-  ],
-  "boundaries": [
-    {
-      "kind": "region",
-      "label": "Online \u2014 GitHub (network arm)",
-      "wraps": [
-        "actions",
-        "sources"
-      ]
-    },
-    {
-      "kind": "region",
-      "label": "Offline \u2014 Laptop at venue (NBD_OFFLINE=1)",
-      "wraps": [
-        "canonical",
-        "predict",
-        "simulate",
-        "optimise",
-        "regret",
-        "gates",
-        "decision",
-        "deliver",
-        "mcp",
-        "cli",
-        "ledger",
-        "tools_or",
-        "tools_sim",
-        "connectors"
-      ]
-    },
-    {
-      "kind": "region",
-      "label": "Build + verify \u2014 VM / CI",
-      "wraps": [
-        "rust",
-        "archify",
-        "tools_vr"
-      ]
-    }
-  ],
-  "connections": [
-    {
-      "id": "q-in",
-      "from": "companies",
-      "to": "decision",
-      "label": "their words + numbers",
-      "variant": "emphasis"
-    },
-    {
-      "id": "fetch",
-      "from": "actions",
-      "to": "sources",
-      "label": "scheduled fetch"
-    },
-    {
-      "id": "cache",
-      "from": "actions",
-      "to": "canonical",
-      "label": "data-latest release"
-    },
-    {
-      "id": "l1l2",
-      "from": "canonical",
-      "to": "predict"
-    },
-    {
-      "id": "l2l3",
-      "from": "predict",
-      "to": "simulate"
-    },
-    {
-      "id": "l3l4",
-      "from": "simulate",
-      "to": "optimise"
-    },
-    {
-      "id": "l4reg",
-      "from": "optimise",
-      "to": "regret",
-      "label": "plan on forecast"
-    },
-    {
-      "id": "reggate",
-      "from": "regret",
-      "to": "gates",
-      "label": "pay on truth"
-    },
-    {
-      "id": "gatedec",
-      "from": "gates",
-      "to": "decision",
-      "label": "only if gates pass",
-      "variant": "security"
-    },
-    {
-      "id": "decdel",
-      "from": "decision",
-      "to": "deliver"
-    },
-    {
-      "id": "delcomp",
-      "from": "deliver",
-      "to": "companies",
-      "label": "48h follow-up",
-      "variant": "emphasis"
-    },
-    {
-      "id": "mcpcli",
-      "from": "mcp",
-      "to": "cli",
-      "label": "same engine"
-    },
-    {
-      "id": "agentmcp",
-      "from": "arshad",
-      "to": "mcp",
-      "label": "drive via MCP"
-    },
-    {
-      "id": "agentcli",
-      "from": "arshad",
-      "to": "cli"
-    },
-    {
-      "id": "ledgergate",
-      "from": "ledger",
-      "to": "gates",
-      "label": "reality tags",
-      "variant": "dashed"
-    },
-    {
-      "id": "rustopt",
-      "from": "rust",
-      "to": "optimise",
-      "label": "accelerates",
-      "variant": "dashed"
-    },
-    {
-      "id": "archdel",
-      "from": "archify",
-      "to": "deliver",
-      "label": "documents",
-      "variant": "dashed"
-    },
-    {
-      "id": "oropt",
-      "from": "tools_or",
-      "to": "optimise",
-      "label": "solves",
-      "variant": "dashed"
-    },
-    {
-      "id": "simsim",
-      "from": "tools_sim",
-      "to": "simulate",
-      "label": "replays",
-      "variant": "dashed"
-    },
-    {
-      "id": "connl1",
-      "from": "connectors",
-      "to": "canonical",
-      "label": "schemas in",
-      "variant": "dashed"
-    },
-    {
-      "id": "vrdel",
-      "from": "tools_vr",
-      "to": "deliver",
-      "label": "later",
-      "variant": "dashed"
-    }
-  ],
-  "cards": [
-    {
-      "dot": "cyan",
-      "title": "Three machines",
-      "items": [
-        "GitHub Actions = network arm (fetch, live-check, CI)",
-        "Laptop = offline venue machine, precomputed surfaces",
-        "VM = build + verify only, CI is executor"
-      ]
-    },
-    {
-      "dot": "emerald",
-      "title": "Honesty rules",
-      "items": [
-        "report.json is the only number source",
-        "Baseline parity + closed-loop regret ladder",
-        "Break-even surfaces, never bare rankings"
-      ]
-    },
-    {
-      "dot": "rose",
-      "title": "Gates",
-      "items": [
-        "G0 schema, G1 baseline, G2 feasibility",
-        "G3 closed-loop, G4 provenance, G5 offline",
-        "G6 straddle: constant winner = no information"
-      ]
-    }
-  ]
+  {
+   "id": "sources",
+   "type": "cloud",
+   "label": "L0 Sources",
+   "sublabel": "NVDB, Frost, PVGIS, AIS"
+  },
+  {
+   "id": "actions",
+   "type": "cloud",
+   "label": "GitHub Actions",
+   "sublabel": "fetch-data, live-check, CI"
+  },
+  {
+   "id": "canonical",
+   "type": "database",
+   "label": "L1 Canonical Data",
+   "sublabel": "Parquet + Pandera, DuckDB"
+  },
+  {
+   "id": "predict",
+   "type": "backend",
+   "label": "L2 Predict",
+   "sublabel": "baseline, GBM, conformal"
+  },
+  {
+   "id": "simulate",
+   "type": "backend",
+   "label": "L3 Simulate",
+   "sublabel": "ensemble CRN, replay"
+  },
+  {
+   "id": "optimise",
+   "type": "backend",
+   "label": "L4 Optimise",
+   "sublabel": "HiGHS LP/MILP, OR-Tools"
+  },
+  {
+   "id": "regret",
+   "type": "backend",
+   "label": "Closed-loop Regret",
+   "sublabel": "oracle/model/naive ladder"
+  },
+  {
+   "id": "gates",
+   "type": "security",
+   "label": "L5 Gates G0-G6",
+   "sublabel": "report.json or refuse"
+  },
+  {
+   "id": "decision",
+   "type": "backend",
+   "label": "Decision Card",
+   "sublabel": "5 verbs + break-even"
+  },
+  {
+   "id": "deliver",
+   "type": "frontend",
+   "label": "L6 Deliver",
+   "sublabel": "one-file brief, <2s"
+  },
+  {
+   "id": "mcp",
+   "type": "backend",
+   "label": "MCP Server",
+   "sublabel": "25 tools, nbd-mcp"
+  },
+  {
+   "id": "cli",
+   "type": "backend",
+   "label": "CLI nbd",
+   "sublabel": "demo, probe, pull-data"
+  },
+  {
+   "id": "ledger",
+   "type": "database",
+   "label": "Reality Ledger",
+   "sublabel": "synthetic/cached/live"
+  },
+  {
+   "id": "rust",
+   "type": "backend",
+   "label": "Rust Kernels (planned)",
+   "sublabel": "PyO3 hot loops"
+  },
+  {
+   "id": "archify",
+   "type": "frontend",
+   "label": "Archify Docs",
+   "sublabel": "this diagram, offline HTML"
+  },
+  {
+   "id": "tools_or",
+   "type": "backend",
+   "label": "OR Solvers",
+   "sublabel": "HiGHS, OR-Tools, PyVRP*"
+  },
+  {
+   "id": "tools_sim",
+   "type": "backend",
+   "label": "Simulators",
+   "sublabel": "ensemble, SimPy*, pandapower*"
+  },
+  {
+   "id": "tools_vr",
+   "type": "frontend",
+   "label": "VR / 3D (parked)",
+   "sublabel": "kepler.gl, pydeck, post-event"
+  },
+  {
+   "id": "connectors",
+   "type": "cloud",
+   "label": "Connectors",
+   "sublabel": "8 probes, live>cache>synthetic"
+  },
+  {
+   "id": "circuit",
+   "type": "backend",
+   "label": "Circuit Breaker",
+   "sublabel": "3 fails -> cache 5 min"
+  },
+  {
+   "id": "schemas",
+   "type": "backend",
+   "label": "Pandera Schemas",
+   "sublabel": "L1 fail-loud boundary"
+  },
+  {
+   "id": "battle",
+   "type": "backend",
+   "label": "Battle Tests + Evals",
+   "sublabel": "offline <60s, graded"
+  },
+  {
+   "id": "verdict",
+   "type": "backend",
+   "label": "Split-half Verdict",
+   "sublabel": "select_and_confirm + Holm"
+  },
+  {
+   "id": "skills",
+   "type": "external",
+   "label": "Agent Skills (17)",
+   "sublabel": "DG MIT, skills/"
+  }
+ ],
+ "boundaries": [
+  {
+   "kind": "region",
+   "label": "Online \u2014 GitHub (network arm)",
+   "wraps": [
+    "actions",
+    "sources"
+   ]
+  },
+  {
+   "kind": "region",
+   "label": "Offline \u2014 Laptop at venue (NBD_OFFLINE=1)",
+   "wraps": [
+    "canonical",
+    "predict",
+    "simulate",
+    "optimise",
+    "regret",
+    "gates",
+    "decision",
+    "deliver",
+    "mcp",
+    "cli",
+    "ledger",
+    "tools_or",
+    "tools_sim",
+    "connectors"
+   ]
+  },
+  {
+   "kind": "region",
+   "label": "Build + verify \u2014 VM / CI",
+   "wraps": [
+    "rust",
+    "archify",
+    "tools_vr"
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "q-in",
+   "from": "companies",
+   "to": "decision",
+   "label": "their words + numbers",
+   "variant": "emphasis"
+  },
+  {
+   "id": "fetch",
+   "from": "actions",
+   "to": "sources",
+   "label": "scheduled fetch"
+  },
+  {
+   "id": "cache",
+   "from": "actions",
+   "to": "canonical",
+   "label": "data-latest release"
+  },
+  {
+   "id": "l1l2",
+   "from": "canonical",
+   "to": "predict"
+  },
+  {
+   "id": "l2l3",
+   "from": "predict",
+   "to": "simulate"
+  },
+  {
+   "id": "l3l4",
+   "from": "simulate",
+   "to": "optimise"
+  },
+  {
+   "id": "l4reg",
+   "from": "optimise",
+   "to": "regret",
+   "label": "plan on forecast"
+  },
+  {
+   "id": "reggate",
+   "from": "regret",
+   "to": "gates",
+   "label": "pay on truth"
+  },
+  {
+   "id": "gatedec",
+   "from": "gates",
+   "to": "decision",
+   "label": "only if gates pass",
+   "variant": "security"
+  },
+  {
+   "id": "decdel",
+   "from": "decision",
+   "to": "deliver"
+  },
+  {
+   "id": "delcomp",
+   "from": "deliver",
+   "to": "companies",
+   "label": "48h follow-up",
+   "variant": "emphasis"
+  },
+  {
+   "id": "mcpcli",
+   "from": "mcp",
+   "to": "cli",
+   "label": "same engine"
+  },
+  {
+   "id": "agentmcp",
+   "from": "arshad",
+   "to": "mcp",
+   "label": "drive via MCP"
+  },
+  {
+   "id": "agentcli",
+   "from": "arshad",
+   "to": "cli"
+  },
+  {
+   "id": "ledgergate",
+   "from": "ledger",
+   "to": "gates",
+   "label": "reality tags",
+   "variant": "dashed"
+  },
+  {
+   "id": "rustopt",
+   "from": "rust",
+   "to": "optimise",
+   "label": "accelerates",
+   "variant": "dashed"
+  },
+  {
+   "id": "archdel",
+   "from": "archify",
+   "to": "deliver",
+   "label": "documents",
+   "variant": "dashed"
+  },
+  {
+   "id": "oropt",
+   "from": "tools_or",
+   "to": "optimise",
+   "label": "solves",
+   "variant": "dashed"
+  },
+  {
+   "id": "simsim",
+   "from": "tools_sim",
+   "to": "simulate",
+   "label": "replays",
+   "variant": "dashed"
+  },
+  {
+   "id": "connl1",
+   "from": "connectors",
+   "to": "canonical",
+   "label": "schemas in",
+   "variant": "dashed"
+  },
+  {
+   "id": "vrdel",
+   "from": "tools_vr",
+   "to": "deliver",
+   "label": "later",
+   "variant": "dashed"
+  },
+  {
+   "from": "sources",
+   "to": "circuit",
+   "label": "live fetch"
+  },
+  {
+   "from": "circuit",
+   "to": "canonical",
+   "label": "cache/synthetic"
+  },
+  {
+   "from": "canonical",
+   "to": "schemas",
+   "label": "validate"
+  },
+  {
+   "from": "schemas",
+   "to": "predict",
+   "label": "clean frames"
+  },
+  {
+   "from": "regret",
+   "to": "verdict",
+   "label": "confirm winner"
+  },
+  {
+   "from": "battle",
+   "to": "verdict",
+   "label": "graded in CI"
+  },
+  {
+   "from": "skills",
+   "to": "arshad",
+   "label": "operating discipline"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Three machines",
+   "items": [
+    "GitHub Actions = network arm (fetch, live-check, CI)",
+    "Laptop = offline venue machine, precomputed surfaces",
+    "VM = build + verify only, CI is executor"
+   ]
+  },
+  {
+   "dot": "emerald",
+   "title": "Honesty rules",
+   "items": [
+    "report.json is the only number source",
+    "Baseline parity + closed-loop regret ladder",
+    "Break-even surfaces, never bare rankings"
+   ]
+  },
+  {
+   "dot": "rose",
+   "title": "Gates",
+   "items": [
+    "G0 schema, G1 baseline, G2 feasibility",
+    "G3 closed-loop, G4 provenance, G5 offline",
+    "G6 straddle: constant winner = no information"
+   ]
+  }
+ ]
 }
