@@ -76,3 +76,16 @@ laptop / Claude workspace / venue:  nbd pull-data  --> .cache  --> every connect
   quality for these sizes. PuLP 4 also changed its API; scipy has not.
 - **MCP SDK 1.x and 2.x** both supported (`FastMCP` was renamed `MCPServer` in 2.x).
 - **Seeded synthetic data** so numbers are reproducible in front of a company.
+
+## MapPackage and Rayon site context
+
+Rayon Maps is integrated as a precomputed L0 `site_context` layer in the
+shared MapPackage contract ([docs/MAP_PACKAGE.md](docs/MAP_PACKAGE.md)). It
+supplies layered CAD figure-ground for company/site staging, exploded views
+and path visualisation, cached before the event so table demos remain offline.
+
+It does not replace NVDB/OSM graph data, Entur schedules, Kartverket
+DTM/addresses/place names, or observed operational data. L4 provenance gates
+record source, licence, CRS, bbox and authority for every layer; L5 numbers
+still come only from `report.json`. When Kartverket hosts are blocked,
+fetch/cache through Actions or a laptop, or use a labelled DEM fallback.
