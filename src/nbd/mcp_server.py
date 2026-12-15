@@ -1,7 +1,10 @@
-"""MCP server: lets Claude (Desktop / Code) call the connectors and solvers as tools.
+"""MCP server: lets Claude (Desktop / Code) call the connectors, solvers and gated runs.
 
 Run:  nbd-mcp            (stdio)
 Works with the MCP Python SDK 1.x (FastMCP) and 2.x (MCPServer).
+
+Every decision number comes from the gated workflow runner. The run tools return
+run_id and provenance. A refused run returns no KPI numbers.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ except ImportError:  # mcp 1.x
 import numpy as np
 
 from . import companies as co
+from . import system
 from .connectors import REGISTRY, live
 from .engines.optimise import battery_dispatch, knapsack_select, speed_plan
 from .engines.routing import distance_matrix, solve_cvrp
@@ -25,15 +29,187 @@ from .solutions import COMPANY_OF, SOLUTIONS
 mcp = _Server(
     "nora-build-day",
     instructions=(
-        "Tools for the NORA Problem-Solving Day (16 Dec 2026). Each company has a solve_<company> tool "
-        "that returns KPIs before/after, the three-layer approach and a proposed pilot. Data tools fall back "
-        "to cache or synthetic data and say which in 'data_source'."
+        "Tools for the NORA Problem-Solving Day (16 Dec 2026). Every company has a solve_<company> tool "
+        "that returns gated KPIs with a run_id and provenance. Use run_workflow, get_run, list_runs, "
+        "compare_runs and explain_kpi to run and cite a decision. Never speak a workflow number without "
+        "its run_id. Data tools fall back to cache or synthetic data and say which in 'source'."
     ),
 )
 
 
 def _df(df, src, n: int = 200) -> str:
     return json.dumps({"source": src, "rows": len(df), "head": json.loads(df.head(n).to_json(orient="records", date_format="iso"))})
+
+
+def _provenance(rec: dict) -> dict:
+    return {
+        "data_level": rec.get("data_level"),
+        "data_source": rec.get("data_source") or "",
+        "data_inputs": rec.get("data_inputs") or [],
+    }
+
+
+def _run_view(rec: dict) -> dict:
+    """Agent view of a stored run. Refused runs carry no KPI numbers."""
+    gated = bool(rec.get("all_passed"))
+    kpis: list[dict] = []
+    if gated:
+        for row in rec.get("kpis", []):
+            item = dict(row)
+            item["run_id"] = rec.get("run_id")
+            kpis.append(item)
+    return {
+        "run_id": rec.get("run_id"),
+        "demo": rec.get("demo"),
+        "company": rec.get("company"),
+        "created": rec.get("created"),
+        "all_passed": gated,
+        "refused": rec.get("refused"),
+        "provenance": _provenance(rec),
+        "checks": rec.get("checks", []),
+        "kpis": kpis,
+        "artifacts": rec.get("artifacts", {}),
+    }
+
+
+# ----------------------------------------------------------------- gated run tools
+@mcp.tool()
+def run_workflow(demo: str, params: dict | None = None) -> str:
+    """Run one gated decision workflow and store its artifacts. Returns run_id, gates, provenance and KPIs. A refused run returns no KPI numbers."""
+    try:
+        rec = system.run_workflow(demo, params=params)
+    except ValueError as exc:
+        return json.dumps({"run_id": None, "error": str(exc)}, ensure_ascii=False)
+    return json.dumps(_run_view(rec), ensure_ascii=False, default=float)
+
+
+@mcp.tool()
+def get_run(run_id: str) -> str:
+    """Return one stored gated run: run_id, provenance, gates, KPIs, assumptions and artifacts. Refused runs return no KPI numbers."""
+    rec = system.load_run(run_id)
+    if rec is None:
+        return json.dumps({"run_id": run_id, "error": "run not found"}, ensure_ascii=False)
+    view = _run_view(rec)
+    view.update({
+        "decision": rec.get("decision"),
+        "contract": rec.get("contract"),
+        "verb": rec.get("verb"),
+        "objective": rec.get("objective"),
+        "owner": rec.get("owner"),
+        "approach": rec.get("approach", []),
+        "assumptions": rec.get("assumptions", []),
+        "pilot": rec.get("pilot"),
+        "surface": rec.get("surface"),
+        "surface_error": rec.get("surface_error"),
+    })
+    return json.dumps(view, ensure_ascii=False, default=float)
+
+
+@mcp.tool()
+def list_runs(limit: int = 12) -> str:
+    """List recent workflow runs with run_id, gate summary and provenance labels."""
+    limit = max(1, min(int(limit), 100))
+    rows = []
+    for summary in system.list_runs(limit):
+        rows.append({
+            "run_id": summary.get("run_id"),
+            "demo": summary.get("demo"),
+            "company": summary.get("company"),
+            "created": summary.get("created"),
+            "all_passed": bool(summary.get("all_passed")),
+            "refused": summary.get("refused"),
+            "checks_passed": summary.get("checks_passed"),
+            "checks_total": summary.get("checks_total"),
+            "provenance": _provenance(summary),
+        })
+    return json.dumps({"count": len(rows), "runs": rows}, ensure_ascii=False, default=float)
+
+
+@mcp.tool()
+def compare_runs(run_id_a: str, run_id_b: str) -> str:
+    """Compare KPIs of two gated runs of the same workflow. Returns deltas with both run_ids, sources and provenance. Refused runs are not compared."""
+    a = system.load_run(run_id_a)
+    b = system.load_run(run_id_b)
+    missing = [rid for rid, rec in ((run_id_a, a), (run_id_b, b)) if rec is None]
+    if missing:
+        return json.dumps({"run_ids": [run_id_a, run_id_b], "error": "run not found",
+                           "missing": missing}, ensure_ascii=False)
+    base = {"run_ids": [run_id_a, run_id_b], "demo": a.get("demo"), "comparable": False}
+    if a.get("demo") != b.get("demo"):
+        return json.dumps({**base, "error": "runs are from different workflows",
+                           "demo_a": a.get("demo"), "demo_b": b.get("demo")}, ensure_ascii=False)
+    refused = [rid for rid, rec in ((run_id_a, a), (run_id_b, b)) if not rec.get("all_passed")]
+    if refused:
+        return json.dumps({**base, "error": "run refused by gates; no gated numbers to compare",
+                           "refused_run_ids": refused,
+                           "provenance": {"a": _provenance(a), "b": _provenance(b)}},
+                          ensure_ascii=False, default=float)
+    map_a = {row["key"]: row for row in a.get("kpis", [])}
+    map_b = {row["key"]: row for row in b.get("kpis", [])}
+    changes = []
+    for key in sorted(set(map_a) & set(map_b)):
+        va, vb = float(map_a[key]["value"]), float(map_b[key]["value"])
+        changes.append({
+            "kpi": key,
+            "unit": map_a[key].get("unit") or map_b[key].get("unit"),
+            "a": va,
+            "b": vb,
+            "delta_b_minus_a": round(vb - va, 6),
+            "pct_change": round((vb - va) / abs(va) * 100.0, 4) if va != 0 else None,
+            "source_a": map_a[key].get("source"),
+            "source_b": map_b[key].get("source"),
+            "run_id_a": run_id_a,
+            "run_id_b": run_id_b,
+        })
+    return json.dumps({
+        **base,
+        "comparable": True,
+        "provenance": {"a": _provenance(a), "b": _provenance(b)},
+        "changes": changes,
+        "only_in_a": sorted(set(map_a) - set(map_b)),
+        "only_in_b": sorted(set(map_b) - set(map_a)),
+        "checks": {"a": a.get("checks", []), "b": b.get("checks", [])},
+    }, ensure_ascii=False, default=float)
+
+
+@mcp.tool()
+def explain_kpi(run_id: str, kpi: str) -> str:
+    """Explain one KPI from a gated run: value, unit, source, run_id, gates, input labels and assumptions. Refused runs return no number."""
+    rec = system.load_run(run_id)
+    if rec is None:
+        return json.dumps({"run_id": run_id, "kpi": kpi, "error": "run not found"}, ensure_ascii=False)
+    if not rec.get("all_passed"):
+        return json.dumps({
+            "run_id": run_id, "kpi": kpi,
+            "error": "run refused by gates; no gated number to explain",
+            "refused": rec.get("refused"),
+            "checks": rec.get("checks", []),
+            "provenance": _provenance(rec),
+        }, ensure_ascii=False, default=float)
+    rows = {row["key"]: row for row in rec.get("kpis", [])}
+    row = rows.get(kpi)
+    if row is None:
+        lowered = {key.lower(): value for key, value in rows.items()}
+        row = lowered.get(kpi.lower())
+    if row is None:
+        return json.dumps({"run_id": run_id, "kpi": kpi, "error": "KPI not found in this run",
+                           "available_kpis": sorted(rows)}, ensure_ascii=False)
+    return json.dumps({
+        "run_id": run_id,
+        "kpi": row["key"],
+        "value": row["value"],
+        "unit": row.get("unit"),
+        "source": row.get("source"),
+        "company": rec.get("company"),
+        "demo": rec.get("demo"),
+        "decision": rec.get("decision"),
+        "verb": rec.get("verb"),
+        "objective": rec.get("objective"),
+        "provenance": _provenance(rec),
+        "checks": rec.get("checks", []),
+        "assumptions": rec.get("assumptions", []),
+        "artifacts": rec.get("artifacts", {}),
+    }, ensure_ascii=False, default=float)
 
 
 # ----------------------------------------------------------------- data tools
@@ -150,9 +326,15 @@ def optimise_speeds(distance_nm: list[float], window_h: list[float], slack_h: fl
 # ----------------------------------------------------------------- company tools
 def _register(name: str, fn) -> None:
     def tool() -> str:
-        return json.dumps(fn().summary(), ensure_ascii=False, default=float)
+        return json.dumps(_run_view(system.run_workflow(name)), ensure_ascii=False, default=float)
     tool.__name__ = f"solve_{name}"
-    tool.__doc__ = f"Run the {name} demo end to end. {(fn.__module__ and __import__(fn.__module__, fromlist=['x']).__doc__ or '').strip().splitlines()[0]}"
+    desc = ""
+    if fn.__module__:
+        module = __import__(fn.__module__, fromlist=["x"])
+        lines = (module.__doc__ or "").strip().splitlines()
+        desc = lines[0] if lines else ""
+    tool.__doc__ = (f"Run the {name} workflow end to end. {desc} "
+                    "Returns gated numbers with run_id and provenance; use explain_kpi to cite one number.")
     mcp.tool()(tool)
 
 

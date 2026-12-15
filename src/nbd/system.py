@@ -36,7 +36,7 @@ from .provenance import input_label, overall_level, parse_data_source, real_inpu
 from .report import GATES, Refused, Report, brief_html
 from .solutions import SOLUTIONS
 
-MCP_TOOL_COUNT = 25
+MCP_TOOL_COUNT = 30
 
 LAYERS = (
     {"id": "L0", "key": "sources", "name": "Sources", "verb": "Fetch",
@@ -59,7 +59,7 @@ LAYERS = (
      "description": "G0 card, G1 baseline, G2 feasibility, G3 evaluation, G4 provenance, G5 offline and G6 straddle."},
     {"id": "L6", "key": "deliver", "name": "Deliver", "verb": "Decide",
      "tagline": "Brief, MCP, CLI, web",
-     "description": "Nine decision workflows behind one runner, an offline brief per run, a 25-tool MCP server, the CLI and this console."},
+     "description": "Nine decision workflows behind one runner, an offline brief per run, a 30-tool MCP server, the CLI and this console."},
 )
 
 EDGES = (
@@ -431,7 +431,7 @@ def catalog() -> list[dict[str, Any]]:
               "Run demos, gated workflows, probes, data pulls and this console from one command line.",
               "nbd", note="Terminal"),
         _tool("nbd-mcp", "MCP server", "L6", "Interface",
-              "Twenty-five tools over stdio for Claude Desktop and Claude Code: sources, solvers, companies and workflows.",
+              "Thirty tools over stdio for Claude Desktop and Claude Code: sources, solvers, companies, gated workflow runs and citations.",
               "nbd-mcp", status="connected" if mcp_ready else "needs_extra",
               note=f"{MCP_TOOL_COUNT} tools" if mcp_ready else "Install extra: mcp"),
         _tool("nbd-web", "Web control plane", "L6", "Interface",
@@ -689,7 +689,7 @@ def run_workflow(demo: str, params: dict[str, Any] | None = None, *, with_surfac
         src = f"{result.data_source}; nbd.solutions.{demo} ; run {run_id}"
         unit = _unit_for(key)
         rep.add(key, value, unit, src)
-        kpi_rows.append({"key": key, "value": round(float(value), 6), "unit": unit, "source": src})
+        kpi_rows.append({"key": key, "run_id": run_id, "value": round(float(value), 6), "unit": unit, "source": src})
 
     report = None
     refused = None
@@ -755,6 +755,9 @@ def _summary(record: dict[str, Any]) -> dict[str, Any]:
             "verb", "created", "runtime_s", "data_level", "checks_passed", "all_passed")
     out = {k: record.get(k) for k in keys}
     out["checks_total"] = len(record.get("checks", []))
+    out["data_source"] = record.get("data_source") or ""
+    out["data_inputs"] = record.get("data_inputs") or []
+    out["refused"] = record.get("refused")
     return out
 
 
