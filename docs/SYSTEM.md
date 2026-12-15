@@ -35,7 +35,7 @@ No new solver or data source lives in the system layer. The ledger in
                                               out/system/<run_id>/ · MCP · CLI · web
 ```
 
-Counts from `system.health()`: **48 wired tools**, **46 ready without extra keys**
+Counts from `system.health()`: **54 wired tools**, **52 ready without extra keys**
 (2 connectors need optional keys), **7 layers**, **9 decision workflows**, **9 data
 sources**, **30 MCP tools**.
 
@@ -44,11 +44,11 @@ sources**, **30 MCP tools**.
 | Layer | Tools | Ready | What is wired |
 |---|---|---:|---|
 | L0 Sources | 9 | 7 | prices, Frost, PVGIS, NVDB, traffic points, traffic volumes, Brreg, AIS, Entur |
-| L1 Canonical | 5 | 5 | cached HTTP, circuit breaker, temperature + price Pandera schemas, problem contracts |
+| L1 Canonical | 8 | 8 | cached HTTP, circuit breaker, temperature + price Pandera schemas, problem contracts, connector data contracts, timestamped Parquet cache, drift alerts |
 | L2 Predict | 5 | 5 | seasonal-naive baseline, gradient-boosted forecast, conformal band, rolling z, IsolationForest |
 | L3 Simulate | 4 | 4 | Monte Carlo ensemble with common random numbers, synthetic weather years, weather windows, PSV wave bands |
-| L4 Optimise | 8 | 8 | battery LP, knapsack MILP, speed LP, CVRP routing, regret ladder, crossing probability, split-half verdict, break-even surface |
-| L5 Gates | 5 | 5 | Decision Card, seven-gate report, deterministic evals grader, offline brief renderer, follow-up |
+| L4 Optimise | 9 | 9 | battery LP, knapsack MILP, speed LP, CVRP routing, regret ladder, crossing probability, split-half verdict, break-even surface, last-winter backtests |
+| L5 Gates | 7 | 7 | Decision Card, seven-gate report, deterministic evals grader, offline brief renderer, follow-up, CI eval gate, decision ledger |
 | L6 Deliver | 12 | 12 | nine `solve_*` workflows, CLI, MCP server, web console |
 
 The only two tools in `needs_key` state are `get_temperature` (`FROST_CLIENT_ID`) and
@@ -75,7 +75,7 @@ Every solution records one labelled entry per input in `Result.data_inputs`
 |---|---|---|
 | fusen | PVGIS hourly PV (`pv_production`), day-ahead prices (`spot_prices`) | Building load |
 | glitre | Frost temperature (`temperature`, needs key or cache), day-ahead prices | Feeder load |
-| glitre_choices | Day-ahead prices for 2026-01-12..18 | Load and winter weather scenarios, cost assumptions |
+| glitre_choices | Frost temperature (Drammen, week 2026-01-12) and day-ahead prices for 2026-01-12..18 | Load scenarios and cost assumptions |
 | vegvesen | NVDB 570 accidents and speed limits; NVDB 540 traffic volumes (AADT) joined per road and stretch (`nvdb_objects`) | Length, curvature, tunnel, ice days and measure costs |
 | vegvesen_winter | Trafikkdata point locations near Molde (`traffic_points`, county 15) | Segment lengths and priority |
 | statsbygg | Mean day-ahead price over 14 days (`spot_prices`) | Building portfolio |
@@ -106,6 +106,47 @@ How data moves:
   unavailable or matches no cell, AADT falls back to a seeded synthetic value and is
   labelled `traffic_volume:synthetic`. When 540 is present, unmatched cells use the
   median matched 540 AADT and the note reports coverage.
+
+## Data contracts, timestamped cache and drift alerts
+
+Flow: `connector -> Pandera contract -> timestamped Parquet -> label -> drift alert`.
+
+- `src/nbd/contracts.py` wraps every public connector in `connectors/live.py`.
+  Each frame must pass its Pandera contract or raise `ContractError` (and record a
+  `violation` event). A valid frame is written to a UTC-timestamped Parquet snapshot
+  under `.cache/contracts/frames/<contract>/` and listed in `.cache/contracts/manifest.json`
+  with source, rows, timestamp and schema fingerprint.
+- Schema drift compares column names and type families against the last accepted schema.
+  Added or removed columns and type changes append a `drift` event to
+  `.cache/contracts/drift.json`; the frame is still validated and stored.
+- Labels are never changed here. The connector's `live` / `cache` / `synthetic` value
+  flows through unchanged to provenance, reports and briefs.
+- `nbd contracts [--json]` prints the manifest, snapshot counts and recent drift alerts.
+  `contracts.load_latest_frame(contract)` reads the newest Parquet snapshot.
+
+## Last-winter backtests and CI eval gate
+
+`src/nbd/backtest.py` runs one seeded synthetic winter benchmark (2025-12-01,
+14-day windows or winter-week scenarios) for all nine workflows. Each record
+carries baseline, chosen, oracle, regret, regret reference and calibration.
+The output is labelled `synthetic`: it is a method check, not company evidence.
+
+- `.venv/bin/python -m evals.backtest` (also `nbd backtest`) runs the gate, checks thresholds in
+  `src/nbd/data/backtest_gold.json` and writes `out/evals/backtest.json`,
+  `out/evals/backtest.md` and one `backtest_<workflow>.json` per workflow.
+- CI runs the gate on Python 3.11, 3.12 and 3.13. It fails on a missing workflow,
+  non-finite value, negative or too-high regret, or calibration outside its band.
+- Definitions and the current offline table: [docs/BACKTEST.md](BACKTEST.md).
+
+## Decision return path
+
+`src/nbd/decisions.py` closes the loop after a meeting. A decision can cite only a
+run with `all_passed` true. `nbd decision record` stores run_id, choice, owner,
+review date and the expected primary KPI. `nbd decision outcome` records the real
+value and computes measured regret against a counterfactual when supplied, or
+against the plan forecast otherwise. `nbd decision list [--status open|reviewed]`
+shows the ledger. The ledger lives in `out/decisions/ledger.json` and never changes
+run provenance or gate state.
 
 ## What one workflow run does
 
@@ -162,6 +203,11 @@ nbd system --json              # full snapshot as JSON
 nbd workflow fusen             # one gated run -> out/system/<run_id>/
 nbd workflow all               # all nine; exit 1 if any gate refuses
 nbd workflow glitre --json     # run record as JSON
+nbd contracts [--json]         # data contracts, Parquet snapshots, drift alerts
+nbd backtest [--json]          # last-winter regret and calibration eval gate
+nbd decision list              # decision ledger
+nbd decision record --run RUN --choice "..." --owner "..." --review-date 2027-03-01
+nbd decision outcome DECISION_ID --observed 150000 --counterfactual 140000
 nbd prefetch                   # warm every connector plus exact workflow data windows
 nbd serve                      # console on http://127.0.0.1:3000
 nbd serve --host 0.0.0.0 --port 3000
@@ -188,7 +234,7 @@ added. It reads the same `system.snapshot()` and calls the same `run_workflow()`
 | Route | Method | Purpose |
 |---|---|---|
 | `/` | GET | Console page (HTML/CSS/JS from `src/nbd/webui/`) |
-| `/api/system` | GET | Health, layers, edges, 48 tools, sources, demos, recent runs, latest run |
+| `/api/system` | GET | Health, layers, edges, 54 tools, sources, demos, recent runs, latest run |
 | `/api/health` | GET | Quick counts |
 | `/api/runs` | GET | Recent run summaries |
 | `/api/runs/<run_id>` | GET | One full run record |
@@ -206,6 +252,12 @@ Artifact paths are checked to stay inside `out/system/<run_id>/`.
 | File | Role |
 |---|---|
 | `src/nbd/system.py` | Catalog, architecture graph, contract loading, sensitivity sweeps, gate population, artifact writing, run history |
+| `src/nbd/contracts.py` | Pandera contracts for every connector, timestamped Parquet snapshots, manifest, drift alerts |
+| `src/nbd/backtest.py` | Last-winter backtests for all nine workflows, regret and calibration records, report writer |
+| `src/nbd/backtest_gate.py` | CI eval gate thresholds and pass/fail checks |
+| `src/nbd/decisions.py` | Decision ledger: gated choice, owner, review date, outcome and measured regret |
+| `src/nbd/data/backtest_gold.json` | Eval gate thresholds for the seeded synthetic winter benchmark |
+| `docs/BACKTEST.md` | Backtest definitions and current offline results |
 | `src/nbd/provenance.py` | Per-input labels, overall level and legacy `data_source` parsing |
 | `src/nbd/cli.py` | CLI including `prefetch` and the exact workflow data windows |
 | `src/nbd/connectors/live.py` | Live/cache connectors, PVGIS DST fix, Frost and AIS cache reads |
