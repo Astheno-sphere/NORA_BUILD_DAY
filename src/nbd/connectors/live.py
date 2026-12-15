@@ -236,7 +236,7 @@ def barentswatch_ais(bbox: tuple[float, float, float, float] | None = None) -> t
     empty = pd.DataFrame(columns=AIS_COLUMNS)
     if not s.offline and bw.credentials_available():
         try:
-            recs = bw.normalise_records(bw.BarentsWatch().latest())
+            recs = bw.BarentsWatch().latest()  # already normalised by the client
             df_all = ais.load_ais(pd.DataFrame(recs))
             if len(df_all):
                 path = s.cache_dir / AIS_CACHE
