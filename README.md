@@ -4,7 +4,7 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/arch-dark.svg"><img alt="Decision engine architecture" src="assets/arch-light.svg"></picture>
 
-*Interactive version: [docs/architecture.html](docs/architecture.html) · System map: [docs/SYSTEM.md](docs/SYSTEM.md) · How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) · Reality ledger: [docs/LEDGER.md](docs/LEDGER.md) · Tool map: [docs/TOOLS.md](docs/TOOLS.md) · Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md) · Backtests: [docs/BACKTEST.md](docs/BACKTEST.md) · BarentsWatch AIS: [docs/BARENTSWATCH-AIS.md](docs/BARENTSWATCH-AIS.md)*
+*Interactive version: [docs/architecture.html](docs/architecture.html) · System map: [docs/SYSTEM.md](docs/SYSTEM.md) · How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) · Reality ledger: [docs/LEDGER.md](docs/LEDGER.md) · Tool map: [docs/TOOLS.md](docs/TOOLS.md) · Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md) · Backtests: [docs/BACKTEST.md](docs/BACKTEST.md) · BarentsWatch AIS: [docs/BARENTSWATCH-AIS.md](docs/BARENTSWATCH-AIS.md) · OSM twin: [docs/OSM-TWIN.md](docs/OSM-TWIN.md)*
 
 
 [![ci](https://github.com/Astheno-sphere/NORA_BUILD_DAY/actions/workflows/ci.yml/badge.svg)](https://github.com/Astheno-sphere/NORA_BUILD_DAY/actions/workflows/ci.yml)
@@ -71,6 +71,20 @@ backtests publish regret and calibration next to the demo (`nbd backtest`,
 owner, review date and measured outcome (`nbd decision list|record|outcome`).
 
 Full wiring map, gate definitions and HTTP API: [docs/SYSTEM.md](docs/SYSTEM.md).
+
+## OSM digital twin slice
+
+A real OpenStreetMap slice for Molde and Furneset sits beside the gated workflows:
+
+```bash
+nbd osm fetch              # cache the dated Overpass extract and metadata
+nbd osm slice              # graph, A* route, transient state, SVG plates -> out/osm/molde/
+```
+
+It builds a 7,530-edge graph, routes Molde centre to the Furneset ferry terminal over
+road edges and the OSM ferry way, writes 30 s state rows and renders two deterministic
+plates with ODbL attribution. It is a scenario estimate on real OSM geometry, not
+company evidence. Plan, provenance and open gaps: [docs/OSM-TWIN.md](docs/OSM-TWIN.md).
 
 ## Use it from Claude (MCP)
 
