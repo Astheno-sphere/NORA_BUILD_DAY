@@ -496,7 +496,8 @@ def _text(x: float, y: float, text: str, *, size: float = 13.0, fill: str = PAPE
     )
 
 
-def _header(timestamp: str, data_level: str, *, eyebrow: str, title: str, subtitle: str) -> str:
+def _header(timestamp: str, data_level: str, *, eyebrow: str, title: str, subtitle: str,
+            source: str = "OpenStreetMap via Overpass API") -> str:
     parts = [
         f'<rect x="0" y="0" width="1600" height="1080" fill="{BG}"/>',
         '<rect x="0" y="0" width="1600" height="5" fill="#6B1E2E"/>',
@@ -509,7 +510,7 @@ def _header(timestamp: str, data_level: str, *, eyebrow: str, title: str, subtit
     badge_svg, _ = _pill(1544, 52, badge_text, fill="#101316", stroke=GOLD, color=GOLD, font_size=10.5, pad_x=13, pad_y=8, spacing=1.6, anchor="end")
     parts.append(badge_svg)
     parts.append(_text(1544, 102, f"OSM snapshot {timestamp}", size=11.5, fill=PAPER, weight=500, anchor="end", spacing=0.3, opacity=0.86))
-    parts.append(_text(1544, 122, "source: OpenStreetMap via Overpass API · ODbL 1.0", size=10.5, fill=MUTED, weight=400, anchor="end", opacity=0.85))
+    parts.append(_text(1544, 122, f"source: {source} · ODbL 1.0", size=10.5, fill=MUTED, weight=400, anchor="end", opacity=0.85))
     return "".join(parts)
 
 
@@ -544,7 +545,8 @@ def render_route_plate(
         f'<title id="plate-title">{_esc(title)} — NORA OSM digital twin slice</title>',
         f'<desc id="plate-desc">Route from {_esc(start_label)} to {_esc(end_label)} on OpenStreetMap graph edges with ferry geometry, water, coastline and provenance labels.</desc>',
         f'<defs>{canvas.clip_def()}<radialGradient id="map-vignette" cx="50%" cy="46%" r="74%"><stop offset="55%" stop-color="#0A0C0F" stop-opacity="0"/><stop offset="100%" stop-color="#07090B" stop-opacity="0.42"/></radialGradient></defs>',
-        _header(timestamp, str(manifest.get("data_level") or "cache"), eyebrow="NORA // OSM DIGITAL TWIN // SLICE 01", title=title, subtitle=subtitle),
+        _header(timestamp, str(manifest.get("data_level") or "cache"), eyebrow="NORA // OSM DIGITAL TWIN // SLICE 01", title=title, subtitle=subtitle,
+                source=str(manifest.get("source") or "OpenStreetMap via Overpass API")),
     ]
     # Map frame
     parts.append(f'<rect x="56" y="148" width="1000" height="800" rx="16" fill="{MAP_BG}" stroke="#34343C" stroke-width="1"/>')
@@ -621,7 +623,7 @@ def render_route_plate(
     src = manifest.get("maxspeed_sources") or {}
     parts.append(_text(sx + sw - 24, cy + 87, f"{src.get('osm_tag', 0):,} tagged · {src.get('class_default', 0):,} default", size=11, fill=PAPER, anchor="end"))
     parts.append(f'<line x1="{sx + 24:.1f}" y1="{cy + 106:.1f}" x2="{sx + sw - 24:.1f}" y2="{cy + 106:.1f}" stroke="#34343C" stroke-width="1"/>')
-    parts.append(_text(sx + 24, cy + 132, "OpenStreetMap via Overpass API", size=11.5, weight=500))
+    parts.append(_text(sx + 24, cy + 132, str(manifest.get("source") or "OpenStreetMap via Overpass API"), size=11.5, weight=500))
     parts.append(_text(sx + 24, cy + 151, f"snapshot {timestamp} · {manifest.get('licence', OSM_LICENCE)}", size=10.5, fill=MUTED))
     parts.append(_text(sx + 24, cy + 174, f"graph sha256 {str(manifest.get('graph_hash', ''))[:24]}…", size=10.5, fill=GOLD, mono=True))
 
@@ -629,12 +631,20 @@ def render_route_plate(
     cy = 600
     parts.append(_card(sx, cy, sw, 192))
     parts.append(_eyebrow(sx + 24, cy + 30, "MODEL ASSUMPTIONS / LABELLED"))
+    timetable = route.get("timetable") or {}
+    if timetable.get("status") == "joined":
+        wait_line = (f"Ferry wait {_fmt_min(route.get('ferry_wait_s', 0.0), 0)} = next Entur departure "
+                     f"{str(timetable.get('departure_utc', ''))[11:16]}")
+        departure_line = f"Entur timetable joined ({timetable.get('source', 'cache')}); departure is scenario input"
+    else:
+        wait_line = f"Ferry wait {_fmt_min(route.get('ferry_wait_s', 0.0), 0)} = OSM interval / 2"
+        departure_line = "Timetable unavailable; departure is a scenario input"
     assumptions = [
         f"Winter speed factor {route.get('speed_factor', 1.0):.2f} on road edges",
-        f"Ferry wait {_fmt_min(route.get('ferry_wait_s', 0.0), 0)} = OSM interval / 2",
+        wait_line,
         "Untagged maxspeed falls back to road-class default",
         "Route follows graph edge geometry, including ferry way",
-        "Departure is a scenario input, not a timetable lookup",
+        departure_line,
     ]
     for i, line in enumerate(assumptions):
         yy = cy + 58 + i * 24
@@ -650,7 +660,7 @@ def render_route_plate(
     parts.append(f'<line x1="{sx + 236:.1f}" y1="{cy + 53:.1f}" x2="{sx + 282:.1f}" y2="{cy + 53:.1f}" stroke="{GOLD}" stroke-width="3.0" stroke-dasharray="7 6" stroke-linecap="round"/>')
     parts.append(_text(sx + 294, cy + 57, "OSM ferry way", size=11, fill=PAPER))
     parts.append(f'<line x1="{sx + 24:.1f}" y1="{cy + 79:.1f}" x2="{sx + 70:.1f}" y2="{cy + 79:.1f}" stroke="{COAST_STROKE}" stroke-width="1.4"/>')
-    parts.append(_text(sx + 82, cy + 83, "OSM coastline / water", size=11, fill=PAPER))
+    parts.append(_text(sx + 82, cy + 83, "OSM coastline / sea mask", size=11, fill=PAPER))
     parts.append(_text(sx + 24, cy + 117, "Real OSM geometry and tags. Synthetic only:", size=10.5, fill=MUTED))
     parts.append(_text(sx + 24, cy + 133, "speed fallback, winter factor, ferry wait model.", size=10.5, fill=MUTED))
 
@@ -750,7 +760,8 @@ def render_transient_plate(
         f'<title id="plate-title">{_esc(title)} — NORA OSM digital twin transient state</title>',
         f'<desc id="plate-desc">Four time snapshots of a route from {_esc(start_label)} to {_esc(end_label)} on real OpenStreetMap graph edges, with a labelled ferry wait assumption and ODbL attribution.</desc>',
         f'<defs><radialGradient id="map-vignette" cx="50%" cy="46%" r="74%"><stop offset="55%" stop-color="#0A0C0F" stop-opacity="0"/><stop offset="100%" stop-color="#07090B" stop-opacity="0.36"/></radialGradient></defs>',
-        _header(timestamp, str(manifest.get("data_level") or "cache"), eyebrow="NORA // OSM DIGITAL TWIN // TRANSIENT STATE", title=title, subtitle="Time-indexed positions along stored edge geometry · 30 s state step"),
+        _header(timestamp, str(manifest.get("data_level") or "cache"), eyebrow="NORA // OSM DIGITAL TWIN // TRANSIENT STATE", title=title, subtitle="Time-indexed positions along stored edge geometry · 30 s state step",
+                source=str(manifest.get("source") or "OpenStreetMap via Overpass API")),
     ]
     # 2x2 panels
     positions = [(56, 148), (586, 148), (56, 548), (586, 548)]
@@ -831,7 +842,11 @@ def render_transient_plate(
     fields = "elapsed_s · timestamp · lat · lon · edge_id · phase · speed_kmh · progress_m"
     parts.append(_text(sx + 22, cy + 124, fields, size=9.2, fill=MUTED, mono=True))
     parts.append(_text(sx + 22, cy + 152, "Model boundary: scenario simulation on real OSM geometry.", size=10.5, fill=PAPER))
-    parts.append(_text(sx + 22, cy + 171, "Ferry wait = OSM interval / 2. Timetable is not connected.", size=10.5, fill=MUTED))
+    timetable = route.get("timetable") or {}
+    wait_note = ("Ferry wait = next Entur departure. Timetable joined."
+                 if timetable.get("status") == "joined"
+                 else "Ferry wait = OSM interval / 2. Timetable is not connected.")
+    parts.append(_text(sx + 22, cy + 171, wait_note, size=10.5, fill=MUTED))
     parts.append(_text(sx + 22, cy + 190, f"OSM snapshot {timestamp} · ODbL 1.0", size=10, fill=GOLD))
 
     parts.append(_footer(timestamp, str(manifest.get("graph_hash", ""))))
