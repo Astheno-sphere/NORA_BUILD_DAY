@@ -102,6 +102,8 @@ v2.4 data, eval and decision loops (2026-12-15, branch build/loops)
 - [ ] Pilot tier (see `docs/ROADMAP.md`): set Frost and BarentsWatch AIS keys, replace synthetic winter
       backtests with real winter data, start one company pilot
 - [ ] Vegvesen: real road graph (offsim roads layer); hourly traffic after fallback and label tests
+- [ ] OSM twin: PBF ingest with graph hash check, Entur ferry timetable join, real water mask, trial
+      `vegvesen_winter` integration without changing gates; see `docs/OSM-TWIN.md`
 - [ ] Grieg offshore: NORA3 Hs at real installations via fetch-data; fuel curve from AIS speeds
 - [ ] Glitre choices: real KILE rates and SINTEF reinforcement cost ranges
 - [ ] One-page PDF per company (logo palette), printed for the tables
@@ -118,3 +120,23 @@ v2.5 keyless connectors (2026-12-15, working tree, not yet pushed)
       network in tests
 - [ ] Push/PR for v2.5 after review; wire into workflows only where an input
       need exists (population/place/forecast are reference inputs today)
+
+v2.6 OSM twin slice S1 (2026-12-15, branch build/osm-twin)
+- [x] `docs/OSM-TWIN.md`: Molde slice results, data contract, validation gates, ordered open gaps
+      (PBF ingest, NVDB snap policy, Entur timetable, graph semantics, water mask, workflow integration)
+- [x] Real Overpass extract cached from `overpass.openstreetmap.fr`: OSM snapshot `2026-12-15T15:13:23Z`,
+      bbox `[6.93, 62.61, 7.38, 62.82]`, raw SHA256 `2038d413...`, 10.9 MB
+- [x] `src/nbd/osm/`: `extract.py` (split graph, source labels, water/coast/places), `graph.py` (A*,
+      haversine lengths, ferry wait, transient state), `render.py` (deterministic SVG plates),
+      `twin.py` (slice manifest and GeoJSON), `cli.py` (`nbd osm fetch|slice`)
+- [x] Molde slice: 7,530 edges, 6,789 nodes, graph hash `11f541bc...`; route 12.102 km
+      (0.629 road + 11.472 ferry), 1.05 min drive + 15 min wait + 35 min ferry = 51.05 min;
+      104 transient rows at 30 s; ferry closed scenario unreachable in extract
+- [x] Plates: `out/osm/molde/route_plate.svg` and `out/osm/molde/transient_plate.svg` with local
+      PNG previews in `out/osm/molde/` (not committed); palette, ODbL attribution, assumptions and hash visible
+- [x] `tests/test_osm_twin.py`: 11 OSM tests for extraction, graph hash, Parquet round trip,
+      oneway/closure, winter factor, transient wait phase, renderer determinism and attribution,
+      endpoint snap helper, and end-to-end fixture slice
+- [x] Checks: OSM tests pass; replay produces identical graph, state and SVG bytes
+- [ ] Open: PBF ingest (naive pyosmium over 247 MB Vestlandet PBF exceeded 180 s), route p95 on county
+      graph, real water mask, Entur ferry timetable, NVDB reference join, workflow integration

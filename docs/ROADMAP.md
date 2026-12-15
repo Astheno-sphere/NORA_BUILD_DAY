@@ -23,6 +23,13 @@ Overall: 6.5/10 as a build-day prototype, 3.5/10 as production infrastructure,
 than it is. Four of six companies still depend on synthetic internal data.
 Keep the synthetic labels loud.
 
+OSM slice S1 (2026-12-15, branch `build/osm-twin`) is built beside the gates.
+It extracts a real dated Overpass graph for Molde, routes Molde centre to the
+Furneset ferry terminal over OSM road and ferry ways, writes transient state
+rows and renders two SVG plates. It is not wired into `vegvesen_winter` and it
+is not company evidence. PBF ingest, Entur timetable join and a water mask stay
+open. See [docs/OSM-TWIN.md](OSM-TWIN.md).
+
 ## Operating rules
 
 1. Keys before code. Frost and BarentsWatch secrets unlock live Glitre temperature
@@ -188,7 +195,9 @@ it now is architecture cosplay.
 
 ## Parking lot
 
-- OSM road graph join: pilot tier. Not the night before the event.
+- OSM road graph join: slice S1 exists on `build/osm-twin` (Molde graph, route, transient state, plates).
+  Pilot work still open: PBF ingest, NVDB reference matching, Entur ferry timetable and workflow integration.
+  See [docs/OSM-TWIN.md](OSM-TWIN.md).
 - Hourly traffic join: parked. The connector exists, but it has no synthetic
   fallback, no workflow join and no fallback test yet.
 - Production infrastructure: only when a company pays.

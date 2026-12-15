@@ -9,6 +9,7 @@
     nbd contracts          data contracts, Parquet snapshots and drift alerts
     nbd backtest           last-winter regret and calibration evals (CI gate)
     nbd decision list|record|outcome   decision ledger and measured regret
+    nbd osm fetch|slice    cached real OSM Molde extract, graph, route, state and SVG plates
     nbd serve              open the local control plane on http://127.0.0.1:3000
 """
 
@@ -251,6 +252,10 @@ def cmd_serve(host: str, port: int) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.ERROR)
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "osm":
+        from .osm.cli import main as osm_main
+        return osm_main(argv[1:])
     p = argparse.ArgumentParser(prog="nbd")
     sub = p.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("demo"); d.add_argument("names", nargs="*")
@@ -272,6 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     do = dsub.add_parser("outcome")
     do.add_argument("decision_id"); do.add_argument("--observed", type=float, required=True)
     do.add_argument("--counterfactual", type=float); do.add_argument("--note", default="")
+    sub.add_parser("osm", help="OSM digital twin slice commands")
     sub.add_parser("prefetch"); sub.add_parser("sources"); sub.add_parser("pull-data")
     a = p.parse_args(argv)
     if a.cmd == "demo":
