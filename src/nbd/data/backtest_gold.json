@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "window": {"label": "last winter", "start": "2025-12-01", "end": "2026-02-28"},
+  "note": "CI eval gate thresholds for seeded synthetic winter backtests. Method checks, not company evidence.",
+  "workflows": {
+    "fusen": {"max_regret": 2500.0, "calibration_min": 0.70, "calibration_max": 1.10},
+    "glitre": {"max_regret": 60000.0, "calibration_min": 0.70, "calibration_max": 1.0},
+    "glitre_choices": {"max_regret": 0.35, "calibration_min": 0.20, "calibration_max": 1.0},
+    "vegvesen": {"max_regret": 3.0, "calibration_min": 0.85, "calibration_max": 1.15},
+    "vegvesen_winter": {"max_regret": 350.0, "calibration_min": 1.0, "calibration_max": 1.0},
+    "statsbygg": {"max_regret": 0.60, "calibration_min": 0.85, "calibration_max": 1.15},
+    "siemens": {"max_regret": 90.0, "calibration_min": 0.95, "calibration_max": 1.0},
+    "grieg": {"max_regret": 30.0, "calibration_min": 1.0, "calibration_max": 1.0},
+    "grieg_offshore": {"max_regret": 1.5, "calibration_min": 0.70, "calibration_max": 1.30}
+  }
+}

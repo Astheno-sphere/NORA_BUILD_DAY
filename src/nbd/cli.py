@@ -6,6 +6,9 @@
     nbd pull-data          download the data release built by the fetch-data workflow into .cache/
     nbd system [--json]    connected layers, tools and sources
     nbd workflow [names]   run gated workflows and write out/system/<run_id>/
+    nbd contracts          data contracts, Parquet snapshots and drift alerts
+    nbd backtest           last-winter regret and calibration evals (CI gate)
+    nbd decision list|record|outcome   decision ledger and measured regret
     nbd serve              open the local control plane on http://127.0.0.1:3000
 """
 
@@ -179,6 +182,67 @@ def cmd_workflow(names: list[str], as_json: bool) -> int:
     return 0 if all(r["all_passed"] for r in records) else 1
 
 
+def cmd_contracts(as_json: bool) -> int:
+    from . import contracts
+    st = contracts.status()
+    if as_json:
+        print(json.dumps(st, indent=2, ensure_ascii=False))
+        return 0
+    print(f"contracts: {st['count']} stored · {st['drift_count']} drift events" + (f" · updated {st['updated_at']}" if st.get("updated_at") else ""))
+    for name, meta in sorted(st.get("contracts", {}).items()):
+        print(f"  {name:22s} {meta.get('last_source', '-'):9s} rows={meta.get('rows', 0):<6d} "
+              f"validated={meta.get('last_validated_utc', '-')} snapshots={len(meta.get('snapshots', []))}")
+    for event in st.get("drift", [])[-10:]:
+        print(f"  DRIFT {event.get('at')} {event.get('contract')} {event.get('kind')}: {event.get('detail')}")
+    return 0
+
+
+def cmd_backtest(as_json: bool) -> int:
+    from .backtest_gate import run_gate
+    result = run_gate(write=True)
+    if as_json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    else:
+        print(f"last-winter backtest gate · {result['workflows']} workflows · synthetic method check")
+        for name, row in result["results"].items():
+            cal = row["calibration"]
+            print(f"  {name:16s} regret={row['regret']:<12g} ({row['regret_reference']:8s}) "
+                  f"{cal}={row['calibration_value']:<8g} {'ok' if row['calibration_passed'] else 'FAIL'}")
+        print(f"report: {result['report']}")
+    if result["errors"]:
+        for err in result["errors"]:
+            print(f"FAIL: {err}")
+    return 0 if result["passed"] else 1
+
+
+def cmd_decision(args) -> int:
+    from . import decisions
+    if args.decision_cmd == "list":
+        rows = decisions.list_decisions(args.status)
+        if not rows:
+            print("no decisions stored")
+            return 0
+        for d in rows:
+            outcome = d.get("outcome") or {}
+            print(f"{d['decision_id']} {d['status']:8s} {d.get('demo'):16s} run={d['run_id']} "
+                  f"owner={d['owner']} review={d['review_date']} choice={d['choice']}")
+            if outcome:
+                print(f"  outcome: observed={outcome.get('observed_value')} "
+                      f"regret={outcome.get('measured_regret')} ({outcome.get('regret_kind')})")
+        return 0
+    if args.decision_cmd == "record":
+        d = decisions.record_decision(args.run, args.choice, args.owner, args.review_date,
+                                      kpi=args.kpi, direction=args.direction, notes=args.notes)
+        print(json.dumps(d, indent=2, ensure_ascii=False))
+        return 0
+    if args.decision_cmd == "outcome":
+        d = decisions.record_outcome(args.decision_id, args.observed,
+                                     counterfactual_value=args.counterfactual, note=args.note)
+        print(json.dumps(d, indent=2, ensure_ascii=False))
+        return 0
+    return 2
+
+
 def cmd_serve(host: str, port: int) -> int:
     from .web import serve
     serve(host, port)
@@ -195,6 +259,19 @@ def main(argv: list[str] | None = None) -> int:
     sy = sub.add_parser("system"); sy.add_argument("--json", action="store_true", dest="json_out")
     wf = sub.add_parser("workflow"); wf.add_argument("names", nargs="*"); wf.add_argument("--json", action="store_true", dest="json_out")
     sv = sub.add_parser("serve"); sv.add_argument("--host", default="127.0.0.1"); sv.add_argument("--port", type=int, default=3000)
+    co_p = sub.add_parser("contracts"); co_p.add_argument("--json", action="store_true", dest="json_out")
+    bt = sub.add_parser("backtest"); bt.add_argument("--json", action="store_true", dest="json_out")
+    dec = sub.add_parser("decision")
+    dsub = dec.add_subparsers(dest="decision_cmd", required=True)
+    dl = dsub.add_parser("list"); dl.add_argument("--status", choices=["open", "reviewed"])
+    dr = dsub.add_parser("record")
+    dr.add_argument("--run", required=True); dr.add_argument("--choice", required=True)
+    dr.add_argument("--owner", required=True); dr.add_argument("--review-date", required=True)
+    dr.add_argument("--kpi"); dr.add_argument("--direction", choices=["min", "max"])
+    dr.add_argument("--notes", default="")
+    do = dsub.add_parser("outcome")
+    do.add_argument("decision_id"); do.add_argument("--observed", type=float, required=True)
+    do.add_argument("--counterfactual", type=float); do.add_argument("--note", default="")
     sub.add_parser("prefetch"); sub.add_parser("sources"); sub.add_parser("pull-data")
     a = p.parse_args(argv)
     if a.cmd == "demo":
@@ -211,6 +288,12 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_system(a.json_out)
     if a.cmd == "workflow":
         return cmd_workflow(a.names, a.json_out)
+    if a.cmd == "contracts":
+        return cmd_contracts(a.json_out)
+    if a.cmd == "backtest":
+        return cmd_backtest(a.json_out)
+    if a.cmd == "decision":
+        return cmd_decision(a)
     if a.cmd == "serve":
         return cmd_serve(a.host, a.port)
     for name, meta in REGISTRY.items():

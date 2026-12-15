@@ -37,9 +37,9 @@ def _scenarios(n: int, seed: int) -> list[dict]:
     return out
 
 
-def _week(sc: dict, base_kw: float) -> np.ndarray:
-    t = syn.temperature("2027-01-11", HOURS, seed=sc["seed"] % 10_000, mean_c=sc["cold_shift_c"])
-    load = syn.building_load("2027-01-11", HOURS, base_kw=base_kw, seed=sc["seed"] % 9_999,
+def _week(sc: dict, base_kw: float, start: str = "2027-01-11") -> np.ndarray:
+    t = syn.temperature(start, HOURS, seed=sc["seed"] % 10_000, mean_c=sc["cold_shift_c"])
+    load = syn.building_load(start, HOURS, base_kw=base_kw, seed=sc["seed"] % 9_999,
                              temp=t["air_temperature"])["load_kw"].to_numpy()
     return load * sc["growth"] + sc["new_kw"]
 
