@@ -81,10 +81,14 @@ def p_entur():
 
 
 def p_barentswatch():
-    if not (os.getenv("BW_CLIENT_ID") and os.getenv("BW_CLIENT_SECRET")):
+    cid, secret = os.getenv("BW_CLIENT_ID"), os.getenv("BW_CLIENT_SECRET")
+    if not (cid and secret):
         return "skipped (no BW_CLIENT_ID)"
-    from ..vendor.offsim.barentswatch import BarentsWatch
-    BarentsWatch().token()
+    r = requests.post("https://id.barentswatch.no/connect/token", headers=UA, timeout=15,
+                      data={"grant_type": "client_credentials", "client_id": cid.strip(),
+                            "client_secret": secret.strip(), "scope": "ais"})
+    assert r.status_code == 200 and r.json().get("access_token"), \
+        f"HTTP {r.status_code}: {r.text[:160]}"
     return "token ok"
 
 
