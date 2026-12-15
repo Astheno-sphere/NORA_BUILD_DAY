@@ -29,6 +29,8 @@ jobs:
       - run: pytest -q
       - name: Offline demos (the venue Wi-Fi test)
         run: NBD_OFFLINE=1 nbd demo all
+      - name: Eval gate (last-winter backtests)
+        run: python -m evals.backtest
       - name: MCP server starts and lists tools
         run: |
           python - <<'PY'
