@@ -47,11 +47,14 @@ def p_frost():
 
 
 def p_nvdb():
-    r = _get("https://nvdbapiles.atlas.vegvesen.no/vegobjekter/api/v4/vegobjekter/570",
-             params={"kommune": 1506, "antall": 5, "inkluder": "egenskaper"}, headers={"X-Client": "nbd-nora-build-day"})
-    js = r.json()
-    assert "objekter" in js, f"HTTP {r.status_code}, keys {list(js)[:5]}"
-    return f"{len(js['objekter'])} objects"
+    counts = []
+    for type_id in (570, 540):
+        r = _get(f"https://nvdbapiles.atlas.vegvesen.no/vegobjekter/api/v4/vegobjekter/{type_id}",
+                 params={"kommune": 1506, "antall": 5, "inkluder": "egenskaper"}, headers={"X-Client": "nbd-nora-build-day"})
+        js = r.json()
+        assert "objekter" in js, f"HTTP {r.status_code}, keys {list(js)[:5]}"
+        counts.append(len(js["objekter"]))
+    return f"{counts[0]} accidents, {counts[1]} traffic volumes"
 
 
 def p_trafikkdata():

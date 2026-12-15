@@ -8,13 +8,21 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..connectors import synthetic as syn
+from ..connectors import live, synthetic as syn
 from ..core import Result
 from ..engines.optimise import knapsack_select
+from ..provenance import data_input, input_label
 
 
-def run(budget_mnok: float = 120.0, price_nok_per_kwh: float = 1.0, grid_g_co2_per_kwh: float = 18.0,
+def run(budget_mnok: float = 120.0, price_nok_per_kwh: float | None = None, grid_g_co2_per_kwh: float = 18.0,
         seed: int = 8) -> Result:
+    price_rows = 0
+    if price_nok_per_kwh is None:
+        prices, src_p = live.spot_prices("2026-12-01", 14)
+        price_nok_per_kwh = float(prices["nok_per_kwh"].mean())
+        price_level, price_note, price_rows = src_p, "mean day-ahead price over 14 days", len(prices)
+    else:
+        price_level, src_p, price_note = "labelled", "parameter", "caller-supplied price"
     b = syn.buildings(seed=seed)
     b["kwh_year"] = b["area_m2"] * b["kwh_per_m2"]
     b["saving_kwh_year"] = b["kwh_year"] * b["retrofit_saving_pct"]
@@ -28,6 +36,14 @@ def run(budget_mnok: float = 120.0, price_nok_per_kwh: float = 1.0, grid_g_co2_p
             base[i] = True; spent += cost[i]
     b["selected"] = pick; b["selected_worst_first"] = base
     s_opt, s_base = b.loc[pick, "saving_kwh_year"].sum(), b.loc[base, "saving_kwh_year"].sum()
+    inputs = [
+        data_input("buildings", "Building portfolio", "synthetic",
+                   "seeded synthetic buildings (no Energimerke or metering connector)", len(b),
+                   "area, year, use and retrofit cost are synthetic"),
+        data_input("prices", "Electricity price", price_level,
+                   "Nord Pool day-ahead via hvakosterstrommen.no" if src_p != "parameter" else "caller parameter",
+                   price_rows, price_note),
+    ]
     return Result(
         company="Statsbygg",
         problem="Prioritise energy retrofits across the portfolio for maximum effect per krone",
@@ -39,8 +55,9 @@ def run(budget_mnok: float = 120.0, price_nok_per_kwh: float = 1.0, grid_g_co2_p
               "uplift_pct": (s_opt / s_base - 1) * 100 if s_base else 0.0,
               "saving_mnok_per_year_optimised": s_opt * price_nok_per_kwh / 1e6,
               "co2_t_per_year_optimised": s_opt * grid_g_co2_per_kwh / 1e6},
-        data_source="synthetic (swap in Energimerke / ENOVA data or Statsbygg's own metering)",
+        data_source=input_label(inputs), data_inputs=inputs,
         assumptions=["Saving % per building is an input; in a pilot it comes from an energy model or past projects",
+                     f"Electricity price {price_nok_per_kwh:.3f} NOK/kWh ({src_p}; {price_note})",
                      f"Grid factor {grid_g_co2_per_kwh} g CO2/kWh (Norwegian mix); use EU mix if they report that way"],
         pilot="20 buildings with metering + retrofit cost estimates -> ranked plan with the gap to the current plan",
         table=b,

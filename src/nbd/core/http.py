@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import threading
+import time
 from typing import Any
 
 import requests
@@ -14,6 +16,12 @@ from .circuit import CIRCUIT
 
 log = logging.getLogger("nbd.http")
 UA = "nbd-nora-build-day/0.1 (github.com/Astheno-sphere/NORA_BUILD_DAY)"
+
+# Keep live payloads for a short time inside one process. A workflow run plus its
+# three sensitivity points would otherwise refetch the same endpoints four times.
+_MEMO: dict[tuple[str, str], tuple[float, Any]] = {}
+_MEMO_LOCK = threading.Lock()
+_MEMO_TTL_S = 300.0
 
 
 def _key(url: str, params: dict | None, body: Any) -> str:
@@ -30,7 +38,15 @@ def get_json(
 ) -> tuple[Any | None, str]:
     """Return (payload, source) where source is 'live', 'cache' or 'none'."""
     s = settings()
-    path = s.cache_dir / f"{_key(url, params, post_json)}.json"
+    raw_key = _key(url, params, post_json)
+    path = s.cache_dir / f"{raw_key}.json"
+    memo_key = (str(s.cache_dir.resolve()), raw_key)
+
+    if not s.offline:
+        with _MEMO_LOCK:
+            hit = _MEMO.get(memo_key)
+        if hit is not None and time.monotonic() - hit[0] < _MEMO_TTL_S:
+            return hit[1], "live"
 
     if not s.offline and CIRCUIT.allow(url):
         try:
@@ -44,6 +60,8 @@ def get_json(
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(data))
             CIRCUIT.record_success(url)
+            with _MEMO_LOCK:
+                _MEMO[memo_key] = (time.monotonic(), data)
             return data, "live"
         except Exception as e:  # network down, 4xx, bad JSON: all fall through to cache
             CIRCUIT.record_failure(url)

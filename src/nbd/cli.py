@@ -4,6 +4,9 @@
     nbd companies [key] [--enrich]
     nbd sources | nbd probe [--md FILE] | nbd prefetch
     nbd pull-data          download the data release built by the fetch-data workflow into .cache/
+    nbd system [--json]    connected layers, tools and sources
+    nbd workflow [names]   run gated workflows and write out/system/<run_id>/
+    nbd serve              open the local control plane on http://127.0.0.1:3000
 """
 
 from __future__ import annotations
@@ -21,12 +24,27 @@ from pathlib import Path
 
 from . import companies as co
 from .config import settings
-from .connectors import REGISTRY
+from .connectors import REGISTRY, live
 from .solutions import COMPANY_OF, SOLUTIONS
 
 REPO = "Astheno-sphere/NORA_BUILD_DAY"
 DATA_TAG = "data-latest"
 DATA_ASSET = "nbd-cache.tar.gz"
+
+# Exact connector calls the workflows make. Prefetching these windows means an offline
+# run finds live/cached data instead of falling back, even when the default window differs.
+WORKFLOW_WARM = (
+    ("fusen:pv", lambda: live.pv_production(59.91, 10.75, 400.0, start="2023-06-01", days=14)),
+    ("fusen:prices", lambda: live.spot_prices("2026-06-01", 14)),
+    ("glitre:temperature", lambda: live.temperature("drammen", "2026-10-20", 42)),
+    ("glitre:prices", lambda: live.spot_prices("2026-10-20", 42)),
+    ("glitre_choices:prices", lambda: live.spot_prices("2026-01-12", 7)),
+    ("vegvesen:accidents", lambda: live.nvdb_objects("trafikkulykke", 1506, 500)),
+    ("vegvesen:traffic", lambda: live.nvdb_objects("trafikkmengde", 1506, 500)),
+    ("vegvesen_winter:traffic_points", lambda: live.traffic_points(15)),
+    ("statsbygg:prices", lambda: live.spot_prices("2026-12-01", 14)),
+    ("grieg:ais", lambda: live.barentswatch_ais()),
+)
 
 
 def cmd_demo(names: list[str]) -> int:
@@ -69,6 +87,14 @@ def cmd_prefetch() -> int:
             print(f"{flag}{name:18s} {src:9s} rows={len(df):6d}  ({meta['source']})")
         except Exception as e:
             print(f"ERR {name:18s} {e}")
+    print("Workflow data windows:")
+    for label, fn in WORKFLOW_WARM:
+        try:
+            df, src = fn()
+            flag = "OK " if src in ("live", "cache") else "-- "
+            print(f"{flag}{label:30s} {src:9s} rows={len(df):6d}")
+        except Exception as e:
+            print(f"ERR {label:30s} {e}")
     return 0
 
 
@@ -113,6 +139,52 @@ def cmd_pull_data() -> int:
     return 0
 
 
+def cmd_system(as_json: bool) -> int:
+    from . import system
+    snap = system.snapshot()
+    if as_json:
+        print(json.dumps(snap, indent=2, ensure_ascii=False))
+        return 0
+    h = snap["health"]
+    print(f"NORA Decision System · {h['tools_ready']}/{h['tools_total']} tools ready · {h['layers']} layers · "
+          f"{h['workflows']} workflows · {h['mcp_tools']} MCP tools")
+    print(f"mode: {'offline' if h['offline'] else 'live with fallback'} · cache: {h['cache_files']} files · runs: {h['runs']}")
+    for layer in snap["layers"]:
+        print(f"  {layer['id']} {layer['name']:10s} {layer['ready_count']:2d}/{layer['tool_count']:2d} ready  {layer['tagline']}")
+    print("\nworkflows: " + ", ".join(d["id"] for d in snap["demos"]))
+    return 0
+
+
+def cmd_workflow(names: list[str], as_json: bool) -> int:
+    from . import system
+    targets = list(SOLUTIONS) if names in ([], ["all"]) else names
+    for n in targets:
+        if n not in SOLUTIONS:
+            print(f"unknown workflow {n}; choose from {', '.join(SOLUTIONS)}")
+            return 2
+    records = [system.run_workflow(n) for n in targets]
+    if as_json:
+        print(json.dumps(records if len(records) != 1 else records[0], indent=2, ensure_ascii=False))
+    else:
+        for run in records:
+            if run["all_passed"]:
+                print(f"[{run['company']}] {run['checks_passed']}/{len(run['checks'])} gates · "
+                      f"{run['runtime_s']:.2f} s · {run['data_level']} data")
+                print(f"  run:    {run['run_id']}")
+                print(f"  brief:  {run['run_dir']}/brief.html")
+            else:
+                print(f"[{run['company']}] REFUSED · {run['run_id']}")
+                print(f"  reason: {run['refused']}")
+                print(f"  folder: {run['run_dir']}/")
+    return 0 if all(r["all_passed"] for r in records) else 1
+
+
+def cmd_serve(host: str, port: int) -> int:
+    from .web import serve
+    serve(host, port)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.ERROR)
     p = argparse.ArgumentParser(prog="nbd")
@@ -120,6 +192,9 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("demo"); d.add_argument("names", nargs="*")
     c = sub.add_parser("companies"); c.add_argument("key", nargs="?"); c.add_argument("--enrich", action="store_true")
     pr = sub.add_parser("probe"); pr.add_argument("--md")
+    sy = sub.add_parser("system"); sy.add_argument("--json", action="store_true", dest="json_out")
+    wf = sub.add_parser("workflow"); wf.add_argument("names", nargs="*"); wf.add_argument("--json", action="store_true", dest="json_out")
+    sv = sub.add_parser("serve"); sv.add_argument("--host", default="127.0.0.1"); sv.add_argument("--port", type=int, default=3000)
     sub.add_parser("prefetch"); sub.add_parser("sources"); sub.add_parser("pull-data")
     a = p.parse_args(argv)
     if a.cmd == "demo":
@@ -132,6 +207,12 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_prefetch()
     if a.cmd == "pull-data":
         return cmd_pull_data()
+    if a.cmd == "system":
+        return cmd_system(a.json_out)
+    if a.cmd == "workflow":
+        return cmd_workflow(a.names, a.json_out)
+    if a.cmd == "serve":
+        return cmd_serve(a.host, a.port)
     for name, meta in REGISTRY.items():
         print(f"{name:18s} {meta['source']}" + (f"  needs {meta['key']}" if meta["key"] else ""))
     return 0

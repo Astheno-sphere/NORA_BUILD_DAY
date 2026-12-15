@@ -4,7 +4,7 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/arch-dark.svg"><img alt="Decision engine architecture" src="assets/arch-light.svg"></picture>
 
-*Interactive version: [docs/architecture.html](docs/architecture.html) · How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) · Reality ledger: [docs/LEDGER.md](docs/LEDGER.md) · Tool map: [docs/TOOLS.md](docs/TOOLS.md)*
+*Interactive version: [docs/architecture.html](docs/architecture.html) · System map: [docs/SYSTEM.md](docs/SYSTEM.md) · How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) · Reality ledger: [docs/LEDGER.md](docs/LEDGER.md) · Tool map: [docs/TOOLS.md](docs/TOOLS.md) · Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)*
 
 
 [![ci](https://github.com/Astheno-sphere/NORA_BUILD_DAY/actions/workflows/ci.yml/badge.svg)](https://github.com/Astheno-sphere/NORA_BUILD_DAY/actions/workflows/ci.yml)
@@ -24,13 +24,44 @@ git clone https://github.com/Astheno-sphere/NORA_BUILD_DAY && cd NORA_BUILD_DAY
 make setup && source .venv/bin/activate
 cp .env.example .env        # optional: add FROST_CLIENT_ID
 nbd pull-data               # live data cache built by GitHub Actions (fetch-data workflow)
-nbd prefetch                # or fetch yourself at home, on good Wi-Fi
+nbd prefetch                # fetch at home on good Wi-Fi; warms the exact workflow data windows
 nbd companies               # the six companies, sorted, with their demos
 nbd probe                   # which external sources answer right now
 nbd demo all                # six demos -> out/*.json + out/*.csv
 NBD_OFFLINE=1 nbd demo all  # what you run at the venue if Wi-Fi fails
 pytest
 ```
+
+## Run the control plane (web)
+
+```bash
+nbd serve                              # console on http://127.0.0.1:3000
+nbd serve --host 0.0.0.0 --port 3000   # preview from a VM or another machine
+```
+
+The console shows the seven architecture layers, 48 connected tools, nine data sources
+and nine decision workflows. Run one workflow or all nine in sequence. Each run compiles
+a Decision Card, checks gates G0-G6, builds a real sensitivity surface and writes a
+gated folder:
+
+```text
+out/system/<run_id>/  card.json  report.json  brief.html  result.json  result.csv  workflow.json
+```
+
+The same runner from the terminal:
+
+```bash
+nbd system                 # layers, ready counts, sources, workflows
+nbd workflow glitre        # one gated run -> out/system/<run_id>/
+nbd workflow all           # all nine; exit 1 if any gate refuses
+```
+
+Every run records where each input came from: `live`, `cache` or `synthetic`. Mixed runs
+are labelled `mixed`. The inspector, `report.json`, `brief.html` and the console show
+the label for each input, while `nbd prefetch` warms the exact connector windows the
+workflows use so an offline run can read cached data instead of falling back.
+
+Full wiring map, gate definitions and HTTP API: [docs/SYSTEM.md](docs/SYSTEM.md).
 
 ## Use it from Claude (MCP)
 
@@ -49,27 +80,36 @@ Claude Desktop `claude_desktop_config.json`:
 
 Claude Code: `claude mcp add nora-build-day -- /ABSOLUTE/PATH/NORA_BUILD_DAY/.venv/bin/nbd-mcp`
 
-25 tools: data (`get_spot_prices`, `get_temperature`, `get_pv_production`, `get_road_objects`,
+30 tools: data (`get_spot_prices`, `get_temperature`, `get_pv_production`, `get_road_objects`,
 `get_traffic_points`, `get_company_registry`, `get_ais_positions`, `get_departures`), company database
 (`list_companies`, `company_profile`), solvers (`optimise_battery`, `optimise_portfolio`, `optimise_speeds`,
-`plan_routes`, `weather_windows`) and one `solve_<name>` per demo.
+`plan_routes`, `weather_windows`), gated run tools (`run_workflow`, `get_run`, `list_runs`, `compare_runs`,
+`explain_kpi`) and one `solve_<name>` per demo. The `solve_<name>` tools and `run_workflow` use the same
+gated runner. Every run number carries `run_id` and provenance. A refused run returns no KPI numbers.
 
-## Demo results (offline, synthetic data, seeded)
+There is one MCP gateway, not many servers. Every agent answer cites the run:
+`explain_kpi(run_id, kpi)` returns the value, unit, source, gates and input labels for one number.
 
-| Company | Headline |
-|---|---|
-| FUSen | 400 kWh battery: peak 197 -> 115 kW, about 121k NOK/yr est. |
-| Glitre Nett | Forecast MAPE 10.8 % -> 7.7 %; overload hours 43 -> 5 with 600 kWh flex |
-| Statens vegvesen | Same 60 MNOK: 3.1 -> 5.4 avoided accidents (5 y) vs black-spot list |
-| Statsbygg | Same 120 MNOK: 3.4 -> 7.1 GWh/yr saved vs worst-first |
-| Siemens | Alarm lead time 43 h -> 169 h, no false alarm events |
-| Grieg | 7 % less fuel on the voyage with 6 h total slack |
-| Glitre Nett (choices) | 60 scenarios: flex contract cheapest (0.45 MNOK/yr), beats reinforcement in 83 % of scenarios |
-| Statens vegvesen (winter) | Plough routes: 19 % fewer km; priority plan clears A roads in 2.6 h vs 3.4 h today |
-| Grieg (offshore) | PSV, 80 winters: weather-aware speed saves 4.8 t fuel per voyage, same on-time rate as full speed |
+## What data each workflow uses
 
-These numbers come from synthetic data and show the method. Never present them as company
-results; every output carries `data_source`.
+Live or cached connector data enters where a matching source exists; every other input
+stays a labelled synthetic fallback. A run's headline numbers change with its inputs,
+so read the labels in `workflow.json`, `report.json`, `brief.html` or the console.
+
+| Workflow | Live or cached inputs when available | Synthetic fallback inputs |
+|---|---|---|
+| FUSen | PVGIS hourly PV output; day-ahead spot prices | Building load (meter data not connected) |
+| Glitre Nett | Frost hourly temperature (with key or cache); day-ahead prices | Feeder load (AMS/SCADA not connected) |
+| Glitre Nett (choices) | Day-ahead prices for the reference winter week | Load, winter weather and cost assumptions |
+| Statens vegvesen | NVDB 570 accidents and speed limits; NVDB 540 traffic volumes (AADT) joined per road and stretch (capped Molde extract) | Stretch length, curvature, tunnel, ice days and measure costs |
+| Statens vegvesen (winter) | Trafikkdata traffic point locations near Molde | Segment lengths and road priority |
+| Statsbygg | Mean day-ahead price over 14 days | Building portfolio and retrofit data |
+| Siemens | None: no open historian connector | Machine sensor history |
+| Grieg | AIS median speed (with keys or cached AIS) | Voyage legs and fuel curve |
+| Grieg (offshore) | AIS median speed (with keys or cached AIS) | Wave scenarios and voyage model |
+
+These are method demos, not company results. Never present a synthetic or mixed run as a
+company result; every output carries per-input labels and `data_source`.
 
 ## Borrowed from offshore_simulations
 
@@ -139,7 +179,7 @@ subtools, licences and where it runs: [docs/TOOLS.md](docs/TOOLS.md).
 G3 closed-loop · G4 provenance · G5 offline · G6 straddle
 
 **L6 Deliver (offline at the table)** →
-![MCP](https://img.shields.io/badge/MCP-25_tools-000000?style=flat)
+![MCP](https://img.shields.io/badge/MCP-30_tools-000000?style=flat)
 ![CLI](https://img.shields.io/badge/CLI-nbd-24242A?style=flat)
 ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-fetch%2FCI-2088FF?logo=githubactions&logoColor=white)
 ![pytest](https://img.shields.io/badge/pytest-gates-0A9EDC?logo=pytest&logoColor=white)
@@ -175,8 +215,10 @@ Card, one-file brief <2 s, 48 h follow-up). Three machines: GitHub Actions
 is the network arm (fetch-data, live-check, CI), the laptop is the offline
 venue machine (`NBD_OFFLINE=1`, precomputed break-even surfaces, <60 s per
 demo), the VM builds and verifies (CI is the executor). MCP (`nbd-mcp`,
-25 tools) and CLI (`nbd`) drive the same engine. Rust kernels (PyO3) are
-planned accelerators behind the same contracts, after profiling.
+30 tools) and CLI (`nbd`) drive the same engine. A control plane (`system.py`,
+`web.py`, `nbd serve`) sits above L6 and exposes the same engine in a browser;
+it adds no solver or data source. Rust kernels (PyO3) are planned accelerators
+behind the same contracts, after profiling.
 
 Reality tags per module: `docs/LEDGER.md`. Problem contracts:
 `problems/*.yaml` (one per demo; the spec every agent reads).

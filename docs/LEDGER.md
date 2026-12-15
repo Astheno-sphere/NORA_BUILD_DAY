@@ -1,37 +1,51 @@
 # Reality Ledger
 
-Every module is tagged by where its numbers come from. Anything still
-`synthetic` on 12 Dec 2026 is cut from the pitch. Update this file in the
+Every module is tagged by where its numbers come from. Rows marked `mixed` name the
+real or cached inputs and the synthetic inputs that remain. Update this file in the
 same PR that changes a module's data source; gates read it (G4 provenance).
 
 | Module | Tag | Source / note | Cut date |
 |---|---|---|---|
-| connectors/prices (hvakosterstrommen) | live-real | Verified live 2026-12-04 from VM (hourly NO3 prices) | — |
-| connectors/pvgis | synthetic | Probe keyless, never run live yet | 2026-12-12 |
-| connectors/nvdb | synthetic | API needs X-Client header; Datakatalog 2.38 spec verified, live fetch unverified | 2026-12-12 |
-| connectors/trafikkdata | synthetic | GraphQL schema valid, coverage filtering owed | 2026-12-12 |
-| connectors/frost | synthetic | Needs FROST_CLIENT_ID secret (not yet set) | 2026-12-12 |
-| connectors/barentswatch (AIS) | synthetic | Needs BARENTSWATCH_AIS_CLIENT_ID/_SECRET (not yet set) | 2026-12-12 |
-| connectors/entur | synthetic | Defaults to client name astheno-nbd, never run | 2026-12-12 |
-| connectors/brreg | synthetic | Keyless, never run | 2026-12-12 |
-| engines/forecast | synthetic | GBM + seasonal-naive baseline on synthetic series | — (method) |
-| engines/optimise (HiGHS) | synthetic | Solver real, inputs synthetic | — (method) |
-| engines/regret (closed-loop) | synthetic | Ladder reproduced only in sandbox; repo CI green, numbers not yet run on real data | — (method) |
-| engines/verdict (sweep/lookup) | synthetic | Break-even surfaces precomputed at home only | — (method) |
-| solutions/fusen | synthetic | PVGIS + prices wiring owed | 2026-12-12 |
-| solutions/glitre (+choices) | synthetic | Closed-loop rewired 2026-12-04; v1 KPIs superseded | 2026-12-12 |
-| solutions/vegvesen (+winter) | synthetic | NVDB 570/540 join owed (denominator = 540) | 2026-12-12 |
-| solutions/statsbygg | synthetic | Deliverable = evaluation design until real data | 2026-12-12 |
-| solutions/siemens | synthetic | Deliverable = evaluation design until bench data | 2026-12-12 |
-| solutions/grieg (+offshore) | synthetic | 4.8 t/voyage is a perfect-foresight CEILING, never quote bare | 2026-12-12 |
+| connectors/prices (hvakosterstrommen) | live-real | Verified live 2026-12-15 from workspace (hourly NO1 prices; workflow windows cached) | — |
+| connectors/pvgis | live-real | Verified live 2026-12-15 (336 hourly rows); UTC floor fix for autumn DST fold | — |
+| connectors/nvdb | live-real | Verified live 2026-12-15: NVDB v4 types 570 and 540, keyless with X-Client; returns capped Molde extracts (500 accidents 1996-2006, 118 traffic volume objects) | — |
+| connectors/trafikkdata | live-real | Verified live 2026-12-15: 537 traffic registration points in county 15 (GraphQL) | — |
+| connectors/frost | synthetic | Needs FROST_CLIENT_ID (not set); now reads a cached Frost response offline or without a key | 2026-12-12 |
+| connectors/barentswatch (AIS) | synthetic | Needs BW_CLIENT_ID/SECRET (not set); live pull writes a normalized AIS cache reused offline | 2026-12-12 |
+| connectors/entur | live-real | Default client name `astheno-nbd` returned 10 departures live 2026-12-15; not used by a workflow | — |
+| connectors/brreg | live-real | Verified live 2026-12-15 (STATSBYGG record); used by companies enrichment, not a workflow | — |
+| engines/forecast | mixed | GBM + seasonal-naive baseline; temperature/price inputs can be real, load series still synthetic | — (method) |
+| engines/optimise (HiGHS) | mixed | Solver real; inputs vary by workflow (some real/cached, some synthetic) | — (method) |
+| engines/regret (closed-loop) | mixed | Ladder runs on real/cached prices and synthetic load; not a company result | — (method) |
+| engines/verdict (sweep/lookup) | mixed | Sensitivity surfaces re-run each workflow; labels follow its inputs | — (method) |
+| solutions/fusen | mixed | PVGIS + spot prices live/cached; building load synthetic | — |
+| solutions/glitre | mixed | Temperature (Frost key/cache) + prices live/cached; load synthetic; closed-loop rewired 2026-12-04 | — |
+| solutions/glitre_choices | mixed | Reference-week prices live/cached; load, weather and cost assumptions synthetic | — |
+| solutions/vegvesen | mixed | NVDB 570 accidents and speed limits + NVDB 540 traffic volumes (AADT) joined by road, stretch and metre interval live/cached; unmatched or missing 540 falls back to seeded synthetic AADT; length, curvature, ice days, costs synthetic | — |
+| solutions/vegvesen_winter | mixed | Trafikkdata point locations live/cached; lengths and priority synthetic; road graph still owed | — |
+| solutions/statsbygg | mixed | Mean day-ahead price live/cached; building portfolio synthetic | — |
+| solutions/siemens | synthetic | No matching open connector; needs historian export (tag, time, value) | — |
+| solutions/grieg | mixed | AIS median speed live/cached when keys or AIS cache exist; legs and fuel curve synthetic | — |
+| solutions/grieg_offshore | mixed | AIS median speed live/cached when keys or AIS cache exist; wave scenarios and voyage model synthetic | — |
 | report gates G0-G6 | live-real | In main since e9f32fc, CI green 3.11/3.12/3.13 | — |
 | decision card + elicitation | live-real | In main since e9f32fc | — |
-| MCP server (25 tools) | synthetic | Wraps synthetic demos until data lands | — |
+| MCP server (30 tools) | mixed | Wraps the same mixed-label demos; run tools return run_id and provenance, refused runs return no KPI numbers | — |
 
 Rule: a number may be spoken at a table only if its module is `live-real`
 or `cached-real` AND its run passed gates G0-G6 with a run_id.
 
-## Verified live state (checked 2026-12-05)
+## Verified live state (checked 2026-12-15)
+
+From the workspace on 2026-12-15 (`nbd prefetch` and `nbd workflow all` live):
+
+- Live OK: spot prices, PVGIS, NVDB 570 and 540, Trafikkdata points, Brreg, Entur.
+- Synthetic fallback because keys are unset: Frost temperature, BarentsWatch AIS.
+- All 9 gated workflows passed 7/7 gates live: fusen, glitre, glitre_choices, vegvesen,
+  vegvesen_winter and statsbygg mixed; siemens, grieg and grieg_offshore synthetic.
+- With the warmed cache and `NBD_OFFLINE=1`, the same 6 workflows use cached inputs and
+  all 9 still pass 7/7 gates. On an empty cache, all 9 fall back to synthetic and pass.
+
+## Earlier live state (checked 2026-12-05)
 
 fetch-data run 47348220726 (schedule, 2026-12-04 19:23 IST, main e9f32fc,
 succeeded in 1m 11s). Per-connector table from the run summary:

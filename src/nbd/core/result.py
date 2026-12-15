@@ -20,6 +20,7 @@ class Result:
     assumptions: list[str] = field(default_factory=list)
     pilot: str = ""                     # the 2 to 4 week pilot you propose at the table
     table: pd.DataFrame | None = None   # detailed output, written to CSV
+    data_inputs: list[dict[str, Any]] = field(default_factory=list)  # one labelled entry per input
 
     def summary(self) -> dict[str, Any]:
         d = asdict(self)
@@ -29,6 +30,8 @@ class Result:
 
     def to_text(self) -> str:
         lines = [f"[{self.company}] {self.problem}", f"  data: {self.data_source}"]
+        if self.data_inputs:
+            lines.append("  inputs: " + ", ".join(f"{i['key']}:{i['level']}" for i in self.data_inputs))
         lines += [f"  {i + 1}. {a}" for i, a in enumerate(self.approach)]
         lines += [f"  {k}: {v:,.2f}" for k, v in self.kpis.items()]
         if self.pilot:

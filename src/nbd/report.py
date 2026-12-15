@@ -21,8 +21,9 @@ class Refused(Exception):
 
 
 class Report:
-    def __init__(self, run_id, company, data_source="synthetic"):
+    def __init__(self, run_id, company, data_source="synthetic", data_inputs=None):
         self.run_id, self.company, self.data_source = run_id, company, data_source
+        self.data_inputs = list(data_inputs or [])
         self.entries, self.gates = {}, {}
         self.created = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -47,7 +48,8 @@ class Report:
             raise Refused(json.dumps({"run_id": self.run_id, "missing_gates": missing,
                                       "failed_gates": failed, "orphan_numbers": orphan}, indent=1))
         return {"run_id": self.run_id, "company": self.company, "created": self.created,
-                "data_source": self.data_source, "gates": self.gates, "entries": self.entries}
+                "data_source": self.data_source, "data_inputs": self.data_inputs,
+                "gates": self.gates, "entries": self.entries}
 
     def write(self, path):
         rep = self.build()
@@ -65,6 +67,23 @@ def brief_html(rep, card=None, palette=("#6B1E2E", "#C9A227", "#24242A", "#F6F1E
     gates = "".join(f"<span class=g>{g}</span>" for g, v in rep["gates"].items() if v["passed"])
     warn = "" if rep["data_source"] == "live" else \
         f"<p class=w>Data: {html.escape(rep['data_source'])}. Method, not company results.</p>"
+    inputs = ""
+    if rep.get("data_inputs"):
+        input_rows = []
+        for item in rep["data_inputs"]:
+            detail = str(item.get("source") or "")
+            extras = []
+            if item.get("rows"):
+                extras.append(f"{int(item['rows']):,} rows")
+            if item.get("note"):
+                extras.append(str(item["note"]))
+            if extras:
+                detail = (detail + " - " if detail else "") + "; ".join(extras)
+            input_rows.append(
+                f"<tr><td><span class=lv>{html.escape(str(item.get('level', 'labelled')))}</span> "
+                f"{html.escape(str(item.get('label') or item.get('key', '')))}</td>"
+                f"<td class=s>{html.escape(detail)}</td></tr>")
+        inputs = "<h2>Data inputs</h2><table>" + "".join(input_rows) + "</table>"
     said = f"<p class=q>&ldquo;{html.escape(card.their_words)}&rdquo;</p>" if card and card.their_words else ""
     return f"""<!doctype html><meta charset=utf-8><title>{html.escape(rep['company'])}</title>
 <style>
@@ -79,10 +98,13 @@ table{{width:100%;border-collapse:collapse}} td{{padding:5px 6px;border-bottom:1
 .g{{display:inline-block;font-size:10px;border:1px solid {gold};border-radius:3px;
 padding:1px 5px;margin:0 3px 3px 0}}
 .w{{background:{gold}22;border-left:3px solid {gold};padding:6px 9px;font-size:12px}}
+.lv{{display:inline-block;min-width:52px;padding:1px 5px;border:1px solid #0003;border-radius:3px;
+font-size:9px;letter-spacing:.08em;text-transform:uppercase;text-align:center}}
 .q{{border-left:3px solid {ox};padding:4px 10px;font-style:italic}}
 footer{{margin-top:22px;font-size:10px;opacity:.6}}
 </style>
 <h1>{html.escape(rep['company'])}</h1>{said}{warn}
+{inputs}
 <h2>Numbers</h2><table>{rows}</table>
 <h2>Gates passed</h2>{gates}
 <footer>run {html.escape(rep['run_id'])} &middot; {rep['created']} &middot;

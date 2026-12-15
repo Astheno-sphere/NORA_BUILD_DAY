@@ -10,6 +10,8 @@ each one and to fill the cache before 16 Dec.
 
 from __future__ import annotations
 
+import json
+import time
 from datetime import date, timedelta
 
 import pandas as pd
@@ -48,20 +50,22 @@ STATIONS = {"oslo_blindern": "SN18700", "molde": "SN62480", "bergen_florida": "S
 
 
 def temperature(station: str = "oslo_blindern", start: str = "2026-11-01", days: int = 14) -> tuple[pd.DataFrame, str]:
-    cid = settings().frost_client_id
+    s = settings()
+    cid = s.frost_client_id
     end = (date.fromisoformat(start) + timedelta(days=days)).isoformat()
-    if cid:
+    # Offline (or with a cache and no key) still reads a previously cached Frost response.
+    if cid or s.offline:
         data, src = get_json(FROST_URL, params={
             "sources": STATIONS.get(station, station), "elements": "air_temperature",
             "referencetime": f"{start}/{end}", "timeresolutions": "PT1H",
-        }, auth=(cid, settings().frost_client_secret or ""))
-        if not data:
-            print(f"temperature: Frost returned no data (src={src}); check FROST_CLIENT_ID/SECRET values")
+        }, auth=(cid, s.frost_client_secret or "") if cid else None)
         if data and data.get("data"):
             rows = [(r["referenceTime"], r["observations"][0]["value"]) for r in data["data"] if r.get("observations")]
             df = pd.DataFrame(rows, columns=["time", "air_temperature"])
             df["time"] = pd.to_datetime(df["time"], utc=True).dt.tz_convert("Europe/Oslo")
             return df.drop_duplicates("time"), src
+        if src not in ("none", "synthetic") and not data:
+            print(f"temperature: Frost returned no data (src={src}); check FROST_CLIENT_ID/SECRET values")
     return syn.temperature(start, 24 * days), "synthetic"
 
 
@@ -78,7 +82,10 @@ def pv_production(lat: float = 59.91, lon: float = 10.75, kwp: float = 500.0, ye
     })
     if data and "outputs" in data:
         df = pd.DataFrame(data["outputs"]["hourly"])
-        df["time"] = pd.to_datetime(df["time"], format="%Y%m%d:%H%M", utc=True).dt.tz_convert("Europe/Oslo").dt.floor("h")
+        # Floor in UTC before converting to local time: flooring a local tz-aware
+        # series fails at the autumn DST fold (e.g. 2023-10-29 02:00 in Oslo).
+        stamps = pd.to_datetime(df["time"], format="%Y%m%d:%H%M", utc=True)
+        df["time"] = stamps.dt.floor("h").dt.tz_convert("Europe/Oslo")
         df["pv_kwh"] = df["P"] / 1000.0
         s = pd.Timestamp(start).tz_localize("Europe/Oslo", ambiguous="NaT", nonexistent="shift_forward")
         df = df[(df["time"] >= s) & (df["time"] < s + pd.Timedelta(days=days))]
@@ -92,7 +99,12 @@ NVDB_TYPES = {"trafikkulykke": 570, "bru": 60, "fartsgrense": 105, "trafikkmengd
 
 
 def nvdb_objects(type_name: str = "trafikkulykke", kommune: int = 1506, limit: int = 500) -> tuple[pd.DataFrame, str]:
-    """Road objects with their properties flattened to columns. kommune 1506 = Molde, 301 = Oslo."""
+    """Road objects with properties and road location flattened to columns.
+
+    One row per vegsystemreference: an object that spans several stretches gives one
+    row per stretch, so traffic volumes (type 540) can be joined per road and stretch.
+    kommune 1506 = Molde, 301 = Oslo.
+    """
     type_id = NVDB_TYPES.get(type_name, type_name)
     data, src = get_json(NVDB_URL.format(type_id=type_id),
                          params={"kommune": kommune, "inkluder": "egenskaper,lokasjon", "antall": limit},
@@ -100,11 +112,30 @@ def nvdb_objects(type_name: str = "trafikkulykke", kommune: int = 1506, limit: i
     if data and data.get("objekter"):
         rows = []
         for o in data["objekter"]:
-            row = {"id": o.get("id")}
+            base = {"id": o.get("id")}
             for e in o.get("egenskaper", []):
-                row[e.get("navn")] = e.get("verdi")
-            rows.append(row)
+                base[e.get("navn")] = e.get("verdi")
+            loc = o.get("lokasjon") or {}
+            refs = loc.get("vegsystemreferanser") or [None]
+            for ref in refs:
+                ref = ref or {}
+                vs = ref.get("vegsystem") or {}
+                st = ref.get("strekning") or {}
+                row = dict(base)
+                row.update({
+                    "Vegkategori": vs.get("vegkategori"),
+                    "Vegnummer": vs.get("nummer"),
+                    "Strekning": st.get("strekning"),
+                    "Delstrekning": st.get("delstrekning"),
+                    "Fra meter": st.get("fra_meter"),
+                    "Til meter": st.get("til_meter"),
+                    "Lengde": loc.get("lengde"),
+                    "Kortform": ref.get("kortform"),
+                })
+                rows.append(row)
         return pd.DataFrame(rows), src
+    if str(type_id) == str(NVDB_TYPES["trafikkmengde"]):
+        return syn.traffic_volumes(), "synthetic"
     return syn.road_segments(), "synthetic"
 
 
@@ -172,20 +203,58 @@ def brreg_lookup(orgnr: str | None = None, name: str | None = None) -> tuple[dic
 
 
 # ---------------------------------------------------------------- BarentsWatch AIS (vendored offsim client)
-def barentswatch_ais(bbox: tuple[float, float, float, float] | None = None) -> tuple[pd.DataFrame, str]:
-    """Latest AIS positions (needs BW_CLIENT_ID / BW_CLIENT_SECRET). bbox = (west, south, east, north)."""
-    from ..vendor.offsim import barentswatch as bw
+AIS_CACHE = "barentswatch_ais_latest.json"
+AIS_COLUMNS = ["mmsi", "timestamp", "lon", "lat", "sog", "cog", "ship_type"]
+
+
+def _ais_cache_read(bbox: tuple[float, float, float, float] | None = None) -> pd.DataFrame | None:
     from ..vendor.offsim import ais
-    if settings().offline or not bw.credentials_available():
-        return pd.DataFrame(columns=["mmsi", "timestamp", "lon", "lat", "sog", "cog", "ship_type"]), "synthetic"
+    path = settings().cache_dir / AIS_CACHE
+    if not path.is_file():
+        return None
     try:
-        recs = bw.normalise_records(bw.BarentsWatch().latest())
-        df = ais.load_ais(pd.DataFrame(recs))
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        records = payload.get("records", payload) if isinstance(payload, dict) else payload
+        if not records:
+            return None
+        df = ais.load_ais(pd.DataFrame(records))
         if bbox:
             df = ais.filter_ais(df, bbox=bbox)
-        return df, "live"
+        return df
     except Exception:
-        return pd.DataFrame(columns=["mmsi", "timestamp", "lon", "lat", "sog", "cog", "ship_type"]), "synthetic"
+        return None
+
+
+def barentswatch_ais(bbox: tuple[float, float, float, float] | None = None) -> tuple[pd.DataFrame, str]:
+    """Latest AIS positions (needs BW_CLIENT_ID / BW_CLIENT_SECRET). bbox = (west, south, east, north).
+
+    Live fetch writes a small normalized cache (AIS_CACHE) so offline workflows can reuse it.
+    """
+    from ..vendor.offsim import barentswatch as bw
+    from ..vendor.offsim import ais
+    s = settings()
+    empty = pd.DataFrame(columns=AIS_COLUMNS)
+    if not s.offline and bw.credentials_available():
+        try:
+            recs = bw.normalise_records(bw.BarentsWatch().latest())
+            df_all = ais.load_ais(pd.DataFrame(recs))
+            if len(df_all):
+                path = s.cache_dir / AIS_CACHE
+                path.parent.mkdir(parents=True, exist_ok=True)
+                payload = {"fetched_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                           "source": "BarentsWatch AIS latest", "records": df_all.to_dict(orient="records")}
+                path.write_text(json.dumps(payload, default=str), encoding="utf-8")
+            df = ais.filter_ais(df_all, bbox=bbox) if bbox else df_all
+            return df, "live"
+        except Exception:
+            cached = _ais_cache_read(bbox)
+            if cached is not None:
+                return cached, "cache"
+            return empty, "synthetic"
+    cached = _ais_cache_read(bbox)
+    if cached is not None:
+        return cached, "cache"
+    return empty, "synthetic"
 
 
 # ---------------------------------------------------------------- Entur departures (vendored offsim client)

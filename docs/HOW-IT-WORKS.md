@@ -59,9 +59,11 @@ NBD_OFFLINE=1 nbd demo all   # venue mode: no Wi-Fi needed
 pytest                   # gates and engines, CI is the executor
 ```
 
-From Claude (MCP, 25 tools): add `nbd-mcp` to your MCP config and ask in
+From Claude (MCP, 30 tools): add `nbd-mcp` to your MCP config and ask in
 plain language — "run the Glitre demo", "what does the regret ladder say",
-"show the break-even surface". See README for the exact config.
+"show the break-even surface". Every run tool returns `run_id` and provenance;
+`explain_kpi` cites one number with its gates and input labels. See README for
+the exact config.
 
 Per company: `problems/*.yaml` is the contract (decision, decider,
 baseline, options, scenarios, KPIs, pilot). `docs/LEDGER.md` says what is

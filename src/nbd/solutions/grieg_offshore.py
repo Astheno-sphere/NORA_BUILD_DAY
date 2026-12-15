@@ -11,10 +11,13 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from ..connectors import live
 from ..core import Result
 from ..engines.ensemble import run_ensemble
 from ..engines.routing import haversine_km
 from ..engines.weather import psv_effect, synthetic_hs, wait_for_window
+from ..provenance import data_input, input_label
+from ..vendor.offsim.ais import PSV_TYPES
 
 BASE = (5.00, 60.42)       # supply base west of Bergen (illustrative)
 SITES = [(3.55, 60.65), (2.80, 60.55), (2.95, 60.85), (3.30, 61.05)]   # synthetic installations
@@ -75,11 +78,36 @@ def _voyage(hs: np.ndarray, policy: str, speeds=(10.0, 12.0, 14.0)) -> dict:
             "late": float(t > DEADLINE_H)}
 
 
+def _ais_speed() -> tuple[float | None, int, str]:
+    """Median moving speed (knots) from PSV/cargo AIS fixes, when live or cached AIS exists."""
+    ais, src = live.barentswatch_ais()
+    if src not in ("live", "cache") or ais.empty or "sog" not in ais.columns:
+        return None, 0, "synthetic"
+    sog = pd.to_numeric(ais["sog"], errors="coerce")
+    mask = sog.between(5.0, 25.0)
+    if "ship_type" in ais.columns:
+        st = pd.to_numeric(ais["ship_type"], errors="coerce")
+        psv = mask & st.isin(list(PSV_TYPES))
+        if int(psv.sum()) >= 20:
+            mask = psv
+    sub = ais[mask]
+    if len(sub) < 10:
+        return None, 0, "synthetic"
+    speed = float(np.clip(pd.to_numeric(sub["sog"], errors="coerce").median(), 10.5, 14.0))
+    return speed, len(sub), src
+
+
 def run(n_winters: int = 80, seed: int = 3) -> Result:
     rng = np.random.default_rng(seed)
     scen = [{"hs": synthetic_hs(24 * 10, mean_hs=float(rng.uniform(2.2, 3.4)), seed=int(rng.integers(1e9)))["hs_m"].to_numpy()}
             for _ in range(n_winters)]
-    pols = {p: (lambda sc, p=p: _voyage(sc["hs"], p)) for p in ("fast", "slow", "weather_aware")}
+    ais_speed, ais_rows, src_ais = _ais_speed()
+    if ais_speed is not None:
+        fast = round(ais_speed, 1)
+        speeds = (fast - 2.0, fast, fast + 2.0)
+    else:
+        speeds = (10.0, 12.0, 14.0)
+    pols = {p: (lambda sc, p=p: _voyage(sc["hs"], p, speeds=speeds)) for p in ("fast", "slow", "weather_aware")}
     ens = run_ensemble(pols, scen)
     s = ens.summary()
     c = ens.compare("weather_aware", "fast", "fuel_t")
@@ -91,15 +119,31 @@ def run(n_winters: int = 80, seed: int = 3) -> Result:
     kpis.update({"fuel_saving_vs_fast_t": -c.mean_diff, "saving_ci_low_t": -c.ci_high, "saving_ci_high_t": -c.ci_low,
                  "co2_saving_vs_fast_t": -c.mean_diff * CO2, "route_nm": sum(_legs())})
     table = s.copy(); table.columns = [f"{a}_{b}" for a, b in table.columns]
+    inputs = [
+        data_input("weather", "Wave-height scenarios", "synthetic",
+                   "seeded synthetic Haugesund/North Sea wave-height series (NORA3 not connected)",
+                   n_winters * 240, f"{n_winters} simulated 10-day winters"),
+        data_input("voyage", "Vessel and voyage model", "synthetic",
+                   "illustrative base, installations, service limit and cubic fuel curve", 0,
+                   "base and installations are illustrative points west of Bergen"),
+        data_input("ais_speed", "Observed PSV speed", src_ais if ais_speed is not None else "synthetic",
+                   "BarentsWatch AIS latest positions (median SOG of moving PSV/cargo vessels)" if ais_speed is not None
+                   else "BarentsWatch AIS needs keys or a cache; fallback uses 10/12/14 kn speed choices",
+                   ais_rows, (f"median {ais_speed:.1f} kn set the speed choices" if ais_speed is not None
+                              else "speed choices are synthetic")),
+    ]
+    ais_assumption = (f"Speed choices are centred on observed AIS median speed {ais_speed:.1f} kn ({src_ais})"
+                      if ais_speed is not None else "AIS speeds unavailable; speed choices are 10/12/14 kn")
     return Result(
         company="Grieg (offshore)",
         problem="Cut PSV fuel by choosing speed per leg with the weather, without missing the schedule",
         approach=["Baseline: full speed every leg, then wait on DP for the window",
-                  "Simulate: 80 synthetic winters, sourced PSV wave bands (speed loss, service factor, WOW at Hs >= 4.5 m)",
+                  f"Simulate: {n_winters} synthetic winters, sourced PSV wave bands (speed loss, service factor, WOW at Hs >= 4.5 m)",
                   "Optimise: per-leg speed by rollout (cheapest speed that still makes the 44 h return); paired comparison"],
         kpis=kpis,
-        data_source="synthetic Hs (NORA3 hindcast via fetch-data workflow; AIS speeds via BarentsWatch for calibration)",
-        assumptions=[c.text(), "Weather-aware policy uses a perfect wave forecast for the voyage (forecast error is the next test)",
+        data_source=input_label(inputs), data_inputs=inputs,
+        assumptions=[c.text(), ais_assumption,
+                     "Weather-aware policy uses a perfect wave forecast for the voyage (forecast error is the next test)",
                      "Fuel curve K v^3 at 0.8 t/h @ 13 kn, DP 0.3 t/h: replace with their noon reports",
                      "Installations and base are synthetic points west of Bergen"],
         pilot="Two PSVs, one winter of noon reports + AIS + NORA3 at the installations -> learned fuel curve and policy back-test",

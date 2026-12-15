@@ -7,8 +7,10 @@ layer two; this repo is built to land layer three.
 
 ```
             +-------------------------------------------------------------+
-  Claude    |  mcp_server.py   25 tools: get_*, company_*, optimise_*,     |
-            |                  plan_routes, weather_windows, solve_<name>  |
+  Claude    |  mcp_server.py   30 tools: get_*, company_*, optimise_*,     |
+            |                  plan_routes, weather_windows, run_workflow,|
+            |                  get_run, list_runs, compare_runs,            |
+            |                  explain_kpi, solve_<name>                    |
   Desktop / +-------------------------------------------------------------+
   Code      |  cli.py          nbd demo | prefetch | sources              |
             +-------------------------------------------------------------+
