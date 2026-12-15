@@ -267,3 +267,38 @@ def entur_departures(stop_place_id: str = "NSR:StopPlace:58366", n: int = 10) ->
         return entur.departures(stop_place_id, n), "live"
     except Exception:
         return pd.DataFrame(), "synthetic"
+
+
+# ---------------------------------------------------------- data contract wiring
+# Every public connector is wrapped so its frame passes a Pandera contract and
+# lands in a timestamped Parquet snapshot with a drift check. Tests may monkeypatch
+# these names directly; a patched function bypasses the wrapper as intended.
+from ..contracts import contracted as _contracted  # noqa: E402
+
+
+def _nvdb_contract(args: tuple, kwargs: dict, source: str) -> str:
+    type_name = kwargs.get("type_name", args[0] if args else "trafikkulykke")
+    type_id = NVDB_TYPES.get(type_name, type_name)
+    if str(type_id) == str(NVDB_TYPES["trafikkmengde"]):
+        return "nvdb_traffic_volumes"
+    if source == "synthetic":
+        return "road_segments"
+    if str(type_id) == str(NVDB_TYPES["trafikkulykke"]):
+        return "nvdb_accidents"
+    return "nvdb_objects"
+
+
+for _fn_name, _contract_name in (
+    ("spot_prices", "spot_prices"),
+    ("temperature", "temperature"),
+    ("pv_production", "pv_production"),
+    ("nvdb_objects", "nvdb_objects"),
+    ("traffic_points", "traffic_points"),
+    ("traffic_hourly", "traffic_hourly"),
+    ("brreg_lookup", "brreg_lookup"),
+    ("barentswatch_ais", "barentswatch_ais"),
+    ("entur_departures", "entur_departures"),
+):
+    globals()[_fn_name] = _contracted(
+        _contract_name, _nvdb_contract if _fn_name == "nvdb_objects" else None
+    )(globals()[_fn_name])
