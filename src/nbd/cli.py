@@ -41,6 +41,7 @@ WORKFLOW_WARM = (
     ("fusen:prices", lambda: live.spot_prices("2026-06-01", 14)),
     ("glitre:temperature", lambda: live.temperature("drammen", "2026-10-20", 42)),
     ("glitre:prices", lambda: live.spot_prices("2026-10-20", 42)),
+    ("glitre_choices:temperature", lambda: live.temperature("drammen", "2026-01-12", 7)),
     ("glitre_choices:prices", lambda: live.spot_prices("2026-01-12", 7)),
     ("vegvesen:accidents", lambda: live.nvdb_objects("trafikkulykke", 1506, 500)),
     ("vegvesen:traffic", lambda: live.nvdb_objects("trafikkmengde", 1506, 500)),
@@ -130,7 +131,17 @@ def cmd_pull_data() -> int:
             return 1
     cache.mkdir(parents=True, exist_ok=True)
     with tarfile.open(tgz) as tf:
-        safe = [m for m in tf.getmembers() if m.isfile() and not m.name.startswith(("/", "..")) and ".." not in m.name]
+        safe = []
+        for m in tf.getmembers():
+            if not m.isfile():
+                continue
+            name = m.name
+            while name.startswith("./"):
+                name = name[2:]
+            if not name or name.startswith(("/", "..")) or ".." in name.split("/"):
+                continue
+            m.name = name
+            safe.append(m)
         responses = [m for m in safe if m.name.startswith("cache/")]
         for m in responses:
             m.name = m.name[len("cache/"):]
