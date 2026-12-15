@@ -40,7 +40,7 @@ machine never calls these live. Full connector detail in §Connectors.
 | NVDB API v4 (Vegvesen) | vegobjekter 570/540/60/105/581 | wired | verify | Actions | vegvesen |
 | Trafikkdata API (Vegvesen) | GraphQL traffic_points, byHour | wired | verify | Actions | vegvesen |
 | Frost API (MET Norway) | observations v0 | wired | verify | Actions | glitre, fusen, statsbygg |
-| BarentsWatch AIS | latest positions, OAuth2 | wired | NLOD-2.0 (check) | Actions | grieg |
+| BarentsWatch AIS | latest positions, OAuth2 | wired | NLOD | Actions | grieg |
 | Entur Journey Planner | departures, GTFS | wired | open, credit Entur | Actions | vegvesen |
 | Brønnøysund (brreg) | entity lookup, registry enrich | wired | verify | Actions | all |
 | ENTSO-E Transparency | entsoe-py client | candidate | verify | Actions | glitre, fusen |

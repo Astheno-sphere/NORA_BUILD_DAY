@@ -18,6 +18,8 @@ from ..provenance import data_input, input_label
 
 HOURS = 24 * 7                     # one design winter week per scenario
 WEEKS_AT_RISK = 8                  # cold weeks per year where the feeder can overload
+WEATHER_START = "2026-01-12"       # observed Frost week used as the winter shape
+WEATHER_STATION = "drammen"        # SN26990, the same station as the glitre workflow
 
 
 def _annuity(capex_mnok: float, years: int, rate: float = 0.04) -> float:
@@ -37,10 +39,17 @@ def _scenarios(n: int, seed: int) -> list[dict]:
     return out
 
 
-def _week(sc: dict, base_kw: float, start: str = "2027-01-11") -> np.ndarray:
-    t = syn.temperature(start, HOURS, seed=sc["seed"] % 10_000, mean_c=sc["cold_shift_c"])
+def _week(sc: dict, base_kw: float, base_temp: np.ndarray | None = None,
+          start: str = "2027-01-11") -> np.ndarray:
+    if base_temp is not None:
+        # Keep the observed Frost hourly shape and set the scenario week mean to the cold draw.
+        values = base_temp - float(np.mean(base_temp)) + sc["cold_shift_c"]
+        temp = pd.Series(values, dtype=float)
+    else:
+        temp = syn.temperature(start, HOURS, seed=sc["seed"] % 10_000,
+                               mean_c=sc["cold_shift_c"])["air_temperature"]
     load = syn.building_load(start, HOURS, base_kw=base_kw, seed=sc["seed"] % 9_999,
-                             temp=t["air_temperature"])["load_kw"].to_numpy()
+                             temp=temp)["load_kw"].to_numpy()
     return load * sc["growth"] + sc["new_kw"]
 
 
@@ -50,6 +59,17 @@ def run(n_scenarios: int = 60, limit_kw: float = 1250.0, base_kw: float = 900.0,
         seed: int = 42) -> Result:
     scen = _scenarios(n_scenarios, seed)
     yearly = WEEKS_AT_RISK  # scale one design week to a year of exposure
+    weather, src_w = live.temperature(WEATHER_STATION, WEATHER_START, 7)
+    base_temp = None
+    if src_w in ("live", "cache") and len(weather) >= HOURS:
+        candidate = pd.to_numeric(weather["air_temperature"], errors="coerce").to_numpy(float)[:HOURS]
+        if np.isfinite(candidate).all():
+            base_temp = candidate
+            weather_src = src_w
+        else:
+            weather_src = "synthetic"
+    else:
+        weather_src = "synthetic"
     prices, src_p = live.spot_prices("2026-01-12", 7)
     batt_price = prices["nok_per_kwh"].to_numpy()
     if len(batt_price) != HOURS:
@@ -60,21 +80,21 @@ def run(n_scenarios: int = 60, limit_kw: float = 1250.0, base_kw: float = 900.0,
         return over_kwh_week * yearly * voll_nok_per_kwh / 1e6
 
     def do_nothing(sc):
-        over = np.clip(_week(sc, base_kw) - limit_kw, 0, None).sum()
+        over = np.clip(_week(sc, base_kw, base_temp) - limit_kw, 0, None).sum()
         return {"cost_mnok_year": over_cost(over), "overload_mwh_year": over * yearly / 1e3}
 
     def reinforce(sc):
         return {"cost_mnok_year": _annuity(reinforce_mnok, 40), "overload_mwh_year": 0.0}
 
     def battery(sc):
-        load = _week(sc, base_kw)
+        load = _week(sc, base_kw, base_temp)
         r = battery_dispatch(batt_price, load, None, cap_kwh=battery_kwh, p_kw=battery_kw,
                              allow_export=False, import_limit_kw=limit_kw, over_limit_penalty=voll_nok_per_kwh)
         over = float(np.clip(r["grid_import"] - limit_kw, 0, None).sum())
         return {"cost_mnok_year": _annuity(battery_mnok, 15) + over_cost(over), "overload_mwh_year": over * yearly / 1e3}
 
     def flex(sc):
-        over = np.clip(_week(sc, base_kw) - limit_kw, 0, None)
+        over = np.clip(_week(sc, base_kw, base_temp) - limit_kw, 0, None)
         shaved = np.minimum(over, flex_kw)
         rest = float((over - shaved).sum())
         cost = flex_kw * flex_nok_per_kw_year / 1e6 + shaved.sum() * yearly * flex_activation_nok_per_kwh / 1e6
@@ -100,9 +120,13 @@ def run(n_scenarios: int = 60, limit_kw: float = 1250.0, base_kw: float = 900.0,
         data_input("load", "Feeder load scenarios", "synthetic",
                    "seeded synthetic load with cold-week, growth and new-connection draws", n_scenarios * HOURS,
                    "no AMS/SCADA connector"),
-        data_input("weather", "Winter temperature scenarios", "synthetic",
-                   "seeded synthetic temperature for each design week", n_scenarios * HOURS,
-                   "Frost key not required here; scenario weather is synthetic"),
+        data_input("weather", "Winter temperature scenarios", weather_src,
+                   (f"met.no Frost hourly observations, {WEATHER_STATION} (SN26990), week {WEATHER_START}; "
+                    f"each scenario adds its own cold shift")
+                   if base_temp is not None else "seeded synthetic temperature for each design week",
+                   len(base_temp) if base_temp is not None else n_scenarios * HOURS,
+                   "observed Frost week reused across scenarios with a seeded cold shift"
+                   if base_temp is not None else "Frost key or cache unavailable; scenario weather is synthetic"),
     ]
     return Result(
         company="Glitre Nett (choices)",
@@ -116,7 +140,9 @@ def run(n_scenarios: int = 60, limit_kw: float = 1250.0, base_kw: float = 900.0,
                      f"Value of lost load {voll_nok_per_kwh} NOK/kWh (placeholder for KILE rates)",
                      f"{WEEKS_AT_RISK} at-risk weeks per year; reinforcement 40 y, battery 15 y, 4 % rate",
                      f"Battery arbitrage prices are day-ahead hourly prices for 2026-01-12..18 ({src_p} when available)",
-                     "Load, weather and cost assumptions are placeholders: the value is the method; the ranking changes with their numbers"],
+                     (f"Winter temperature shapes come from Frost Drammen week {WEATHER_START} ({weather_src}); "
+                      "load and cost assumptions remain synthetic" if base_temp is not None else
+                      "Load, weather and cost assumptions are placeholders: the value is the method; the ranking changes with their numbers")],
         pilot="One feeder in the queue: their limit, costs, KILE rates and 3 winters of AMS -> the same ensemble with real inputs",
         table=table,
     )

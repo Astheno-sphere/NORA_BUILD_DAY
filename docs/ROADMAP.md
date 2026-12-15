@@ -30,6 +30,18 @@ rows and renders two SVG plates. It is not wired into `vegvesen_winter` and it
 is not company evidence. PBF ingest, Entur timetable join and a water mask stay
 open. See [docs/OSM-TWIN.md](OSM-TWIN.md).
 
+## Implementation status (2026-12-15)
+
+Loop 1 (data) is closed at the boundary: every connector has a Pandera contract,
+a UTC-timestamped Parquet snapshot store and schema drift alerts (`nbd contracts`).
+Loop 2 (decision) has its return path: `decisions.py` and `nbd decision` store the
+gated choice, owner, review date, real outcome and measured regret.
+Loop 3 (eval) is closed for the synthetic winter benchmark: `nbd backtest` and
+`.venv/bin/python -m evals.backtest` run all nine workflows, publish regret and calibration
+in `out/evals/` and `docs/BACKTEST.md`, and gate CI. The benchmark is labelled
+synthetic; replace it with real winter data when a pilot provides it.
+Loop 4 (agent) already has cited run tools; Loop 5 (company) waits for a real pilot.
+
 ## Operating rules
 
 1. Keys before code. Frost and BarentsWatch secrets unlock live Glitre temperature

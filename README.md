@@ -4,7 +4,7 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/arch-dark.svg"><img alt="Decision engine architecture" src="assets/arch-light.svg"></picture>
 
-*Interactive version: [docs/architecture.html](docs/architecture.html) · System map: [docs/SYSTEM.md](docs/SYSTEM.md) · How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) · Reality ledger: [docs/LEDGER.md](docs/LEDGER.md) · Tool map: [docs/TOOLS.md](docs/TOOLS.md) · Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md) · OSM twin: [docs/OSM-TWIN.md](docs/OSM-TWIN.md)*
+*Interactive version: [docs/architecture.html](docs/architecture.html) · System map: [docs/SYSTEM.md](docs/SYSTEM.md) · How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) · Reality ledger: [docs/LEDGER.md](docs/LEDGER.md) · Tool map: [docs/TOOLS.md](docs/TOOLS.md) · Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md) · Backtests: [docs/BACKTEST.md](docs/BACKTEST.md) · BarentsWatch AIS: [docs/BARENTSWATCH-AIS.md](docs/BARENTSWATCH-AIS.md) · OSM twin: [docs/OSM-TWIN.md](docs/OSM-TWIN.md)*
 
 
 [![ci](https://github.com/Astheno-sphere/NORA_BUILD_DAY/actions/workflows/ci.yml/badge.svg)](https://github.com/Astheno-sphere/NORA_BUILD_DAY/actions/workflows/ci.yml)
@@ -29,6 +29,9 @@ nbd companies               # the six companies, sorted, with their demos
 nbd probe                   # which external sources answer right now
 nbd demo all                # six demos -> out/*.json + out/*.csv
 NBD_OFFLINE=1 nbd demo all  # what you run at the venue if Wi-Fi fails
+nbd contracts               # data contracts, timestamped Parquet snapshots, drift alerts
+nbd backtest                # last-winter regret and calibration evals (CI gate)
+nbd decision list           # stored decisions, review dates and measured regret
 pytest
 ```
 
@@ -39,7 +42,7 @@ nbd serve                              # console on http://127.0.0.1:3000
 nbd serve --host 0.0.0.0 --port 3000   # preview from a VM or another machine
 ```
 
-The console shows the seven architecture layers, 48 connected tools, nine data sources
+The console shows the seven architecture layers, 54 connected tools, nine data sources
 and nine decision workflows. Run one workflow or all nine in sequence. Each run compiles
 a Decision Card, checks gates G0-G6, builds a real sensitivity surface and writes a
 gated folder:
@@ -60,6 +63,12 @@ Every run records where each input came from: `live`, `cache` or `synthetic`. Mi
 are labelled `mixed`. The inspector, `report.json`, `brief.html` and the console show
 the label for each input, while `nbd prefetch` warms the exact connector windows the
 workflows use so an offline run can read cached data instead of falling back.
+
+Every connector output also passes a Pandera contract and lands in a timestamped Parquet
+snapshot. A changed schema records a drift alert (`nbd contracts`). Last-winter
+backtests publish regret and calibration next to the demo (`nbd backtest`,
+[docs/BACKTEST.md](docs/BACKTEST.md)), and the decision ledger stores a gated choice,
+owner, review date and measured outcome (`nbd decision list|record|outcome`).
 
 Full wiring map, gate definitions and HTTP API: [docs/SYSTEM.md](docs/SYSTEM.md).
 
@@ -114,7 +123,7 @@ so read the labels in `workflow.json`, `report.json`, `brief.html` or the consol
 |---|---|---|
 | FUSen | PVGIS hourly PV output; day-ahead spot prices | Building load (meter data not connected) |
 | Glitre Nett | Frost hourly temperature (with key or cache); day-ahead prices | Feeder load (AMS/SCADA not connected) |
-| Glitre Nett (choices) | Day-ahead prices for the reference winter week | Load, winter weather and cost assumptions |
+| Glitre Nett (choices) | Frost temperature (Drammen, week 2026-01-12) when available; day-ahead prices for the reference winter week | Load and cost assumptions |
 | Statens vegvesen | NVDB 570 accidents and speed limits; NVDB 540 traffic volumes (AADT) joined per road and stretch (capped Molde extract) | Stretch length, curvature, tunnel, ice days and measure costs |
 | Statens vegvesen (winter) | Trafikkdata traffic point locations near Molde | Segment lengths and road priority |
 | Statsbygg | Mean day-ahead price over 14 days | Building portfolio and retrofit data |
@@ -135,7 +144,7 @@ and GitHub Actions as the network arm. Re-sync with `tools/sync_offsim.sh`.
 
 | Workflow | When | Does |
 |---|---|---|
-| `ci` | every push / PR | tests on Python 3.11 to 3.13, offline demos, MCP smoke test |
+| `ci` | every push / PR | tests on Python 3.11 to 3.13, offline demos, eval gate, MCP smoke test |
 | `fetch-data` | daily + manual | live API pulls + Brønnøysund enrich, published as release `data-latest` |
 | `live-check` | weekly + manual | probes every source, opens an issue when one breaks |
 
