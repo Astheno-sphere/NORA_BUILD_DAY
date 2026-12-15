@@ -14,6 +14,9 @@ same PR that changes a module's data source; gates read it (G4 provenance).
 | connectors/barentswatch (AIS) | synthetic | Needs BW_CLIENT_ID/SECRET (not set); live pull writes a normalized AIS cache reused offline | 2026-12-12 |
 | connectors/entur | live-real | Default client name `astheno-nbd` returned 10 departures live 2026-12-15; not used by a workflow | — |
 | connectors/brreg | live-real | Verified live 2026-12-15 (STATSBYGG record); used by companies enrichment, not a workflow | — |
+| connectors/ssb (PxWeb 07459) | live-real | Keyless; verified live 2026-12-15 (Molde population 33291, 5 yearly rows); contract + probe; not used by a workflow yet | — |
+| connectors/kartverket (Geonorge) | live-real | Keyless stedsnavn + adresser; verified live 2026-12-15 (Molde place/address hits with lat/lon); contracts + probe; not used by a workflow yet | — |
+| connectors/met_locationforecast | live-real | Keyless api.met.no compact, identifying User-Agent; verified live 2026-12-15 (86 steps, Molde); contract + probe; forecast, not Frost observations | — |
 | engines/forecast | mixed | GBM + seasonal-naive baseline; temperature/price inputs can be real, load series still synthetic | — (method) |
 | engines/optimise (HiGHS) | mixed | Solver real; inputs vary by workflow (some real/cached, some synthetic) | — (method) |
 | engines/regret (closed-loop) | mixed | Ladder runs on real/cached prices and synthetic load; not a company result | — (method) |

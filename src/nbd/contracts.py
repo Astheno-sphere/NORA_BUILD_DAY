@@ -96,6 +96,49 @@ NVDB_TRAFFIC_VOLUMES = pap.DataFrameSchema(
 )
 
 
+class SSBPopulationContract(pap.DataFrameModel):
+    region: Series[object]
+    year: Series[float] = pap.Field(ge=1900, le=2100, nullable=True, coerce=True)
+    persons: Series[float] = pap.Field(ge=0, nullable=True, coerce=True)
+
+    class Config:
+        strict = False
+        coerce = True
+
+
+class PlaceNamesContract(pap.DataFrameModel):
+    place_id: Series[object]
+    name: Series[object]
+    lat: Series[float] = pap.Field(ge=-90, le=90, nullable=True, coerce=True)
+    lon: Series[float] = pap.Field(ge=-180, le=180, nullable=True, coerce=True)
+
+    class Config:
+        strict = False
+        coerce = True
+
+
+class AddressesContract(pap.DataFrameModel):
+    address_id: Series[object]
+    address_text: Series[object]
+    lat: Series[float] = pap.Field(ge=-90, le=90, nullable=True, coerce=True)
+    lon: Series[float] = pap.Field(ge=-180, le=180, nullable=True, coerce=True)
+
+    class Config:
+        strict = False
+        coerce = True
+
+
+class LocationforecastContract(pap.DataFrameModel):
+    time: Series[pd.Timestamp]
+    air_temperature: Series[float] = pap.Field(ge=-60, le=60, nullable=True, coerce=True)
+    wind_speed: Series[float] = pap.Field(ge=0, le=100, nullable=True, coerce=True)
+    precipitation_mm: Series[float] = pap.Field(ge=0, nullable=True, coerce=True)
+
+    class Config:
+        strict = False
+        coerce = True
+
+
 def _validate_id_column(frame: pd.DataFrame, name: str) -> pd.DataFrame:
     _check_columns(frame, {"id"}, name)
     if len(frame) and frame["id"].isna().any():
@@ -223,6 +266,26 @@ def validate_frame(name: str, frame: Any) -> Any:
             return _validate_ais(frame)
         if name == "entur_departures":
             return _validate_entur(frame)
+        if name == "ssb_population":
+            _check_columns(frame, {"region", "year", "persons"}, name)
+            SSBPopulationContract.validate(frame, lazy=True)
+            return frame
+        if name == "kartverket_place_names":
+            _check_columns(frame, {"place_id", "name", "object_type", "municipality",
+                                   "municipality_number", "county", "lat", "lon"}, name)
+            PlaceNamesContract.validate(frame, lazy=True)
+            return frame
+        if name == "kartverket_addresses":
+            _check_columns(frame, {"address_id", "address_text", "postcode", "post_place",
+                                   "municipality", "municipality_number", "lat", "lon"}, name)
+            AddressesContract.validate(frame, lazy=True)
+            return frame
+        if name == "met_locationforecast":
+            _check_columns(frame, {"time", "lat", "lon", "air_temperature", "wind_speed",
+                                   "precipitation_mm", "symbol_code"}, name)
+            _check_tz(frame, "time")
+            LocationforecastContract.validate(frame, lazy=True)
+            return frame
     except ContractError:
         raise
     except Exception as exc:  # pandera SchemaError / SchemaErrors and coercion errors

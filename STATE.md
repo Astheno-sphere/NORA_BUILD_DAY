@@ -106,3 +106,15 @@ v2.4 data, eval and decision loops (2026-12-15, branch build/loops)
 - [ ] Glitre choices: real KILE rates and SINTEF reinforcement cost ranges
 - [ ] One-page PDF per company (logo palette), printed for the tables
 - [ ] Production tier only when a company pays: database, queue, auth, audit, observability, HTTP MCP
+
+v2.5 keyless connectors (2026-12-15, working tree, not yet pushed)
+- [x] SSB PxWeb 07459 population, Kartverket/Geonorge stedsnavn + adresser, and MET
+      Norway Locationforecast wired keyless: live -> cache -> synthetic labels,
+      Pandera contracts, Parquet snapshots, probes (`ssb`, `kartverket`,
+      `met_locationforecast`); verified live 2026-12-15 (Molde population 33291,
+      place/address hits, 86 forecast steps)
+- [x] `tests/test_keyless_connectors.py`: contract shapes, violation, offline
+      synthetic labelling, cached-payload parsing, probe registration; no live
+      network in tests
+- [ ] Push/PR for v2.5 after review; wire into workflows only where an input
+      need exists (population/place/forecast are reference inputs today)

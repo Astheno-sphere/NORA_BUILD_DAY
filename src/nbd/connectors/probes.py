@@ -40,7 +40,8 @@ def p_frost():
     if not cid:
         return "skipped (no FROST_CLIENT_ID)"
     d = date.today() - timedelta(days=2)
-    r = requests.get("https://frost.met.no/observations/v0.jsonld", auth=(cid, ""), timeout=15,
+    r = requests.get("https://frost.met.no/observations/v0.jsonld",
+                     auth=(cid.strip(), (os.getenv("FROST_CLIENT_SECRET") or "").strip()), timeout=15,
                      params={"sources": "SN18700", "elements": "air_temperature", "referencetime": f"{d}/{d + timedelta(days=1)}"})
     assert r.status_code == 200 and r.json().get("data"), f"HTTP {r.status_code}"
     return f"{len(r.json()['data'])} obs"
@@ -81,16 +82,52 @@ def p_entur():
 
 
 def p_barentswatch():
-    if not (os.getenv("BW_CLIENT_ID") and os.getenv("BW_CLIENT_SECRET")):
+    cid, secret = os.getenv("BW_CLIENT_ID"), os.getenv("BW_CLIENT_SECRET")
+    if not (cid and secret):
         return "skipped (no BW_CLIENT_ID)"
-    from ..vendor.offsim.barentswatch import BarentsWatch
-    BarentsWatch().token()
+    r = requests.post("https://id.barentswatch.no/connect/token", headers=UA, timeout=15,
+                      data={"grant_type": "client_credentials", "client_id": cid.strip(),
+                            "client_secret": secret.strip(), "scope": "ais"})
+    assert r.status_code == 200 and r.json().get("access_token"), \
+        f"HTTP {r.status_code}: {r.text[:160]}"
     return "token ok"
+
+
+def p_ssb():
+    q = {"query": [
+        {"code": "Region", "selection": {"filter": "item", "values": ["1506"]}},
+        {"code": "ContentsCode", "selection": {"filter": "item", "values": ["Personer1"]}},
+        {"code": "Tid", "selection": {"filter": "top", "values": ["1"]}},
+    ], "response": {"format": "json-stat2"}}
+    r = requests.post("https://data.ssb.no/api/v0/en/table/07459", headers=UA, timeout=15, json=q)
+    js = r.json()
+    assert js.get("value"), f"HTTP {r.status_code}, no value"
+    return f"Molde population {int(js['value'][0])}"
+
+
+def p_kartverket():
+    places = _get("https://ws.geonorge.no/stedsnavn/v1/navn",
+                  params={"sok": "Molde", "treffPerSide": 1}).json()
+    assert places.get("navn"), "no place-name hits"
+    addrs = _get("https://ws.geonorge.no/adresser/v1/sok",
+                 params={"sok": "Molde", "treffPerSide": 1}).json()
+    assert addrs.get("adresser"), "no address hits"
+    return f"{places['navn'][0]['skrivemåte']}, {addrs['adresser'][0]['adressetekst']}"
+
+
+def p_met_locationforecast():
+    r = _get("https://api.met.no/weatherapi/locationforecast/2.0/compact",
+             params={"lat": 62.737, "lon": 7.159})
+    series = r.json()["properties"]["timeseries"]
+    assert series, "empty timeseries"
+    temp = series[0]["data"]["instant"]["details"]["air_temperature"]
+    return f"{len(series)} steps, Molde {temp} C"
 
 
 PROBES: dict[str, Callable[[], str]] = {
     "prices": p_prices, "pvgis": p_pvgis, "frost": p_frost, "nvdb": p_nvdb, "trafikkdata": p_trafikkdata,
     "brreg": p_brreg, "entur": p_entur, "barentswatch": p_barentswatch,
+    "ssb": p_ssb, "kartverket": p_kartverket, "met_locationforecast": p_met_locationforecast,
 }
 
 
