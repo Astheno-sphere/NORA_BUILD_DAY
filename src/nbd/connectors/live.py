@@ -269,6 +269,107 @@ def entur_departures(stop_place_id: str = "NSR:StopPlace:58366", n: int = 10) ->
         return pd.DataFrame(), "synthetic"
 
 
+# ---------------------------------------------------------------- SSB PxWeb (keyless)
+SSB_POPULATION_URL = "https://data.ssb.no/api/v0/en/table/07459"
+
+
+def ssb_population(region: str = "1506", years: int = 5) -> tuple[pd.DataFrame, str]:
+    """Municipal population by year from SSB table 07459 (1506 = Molde). Keyless."""
+    query = {"query": [
+        {"code": "Region", "selection": {"filter": "item", "values": [str(region)]}},
+        {"code": "ContentsCode", "selection": {"filter": "item", "values": ["Personer1"]}},
+        {"code": "Tid", "selection": {"filter": "top", "values": [str(years)]}},
+    ], "response": {"format": "json-stat2"}}
+    data, src = get_json(SSB_POPULATION_URL, post_json=query)
+    try:
+        tid = data["dimension"]["Tid"]["category"]["index"]
+        yrs = sorted(tid, key=tid.get)
+        values = data["value"]
+        if len(values) == len(yrs) and yrs:
+            return pd.DataFrame({"region": str(region),
+                                 "year": [int(y) for y in yrs],
+                                 "persons": [float(v) for v in values]}), src
+    except (TypeError, KeyError, ValueError):
+        pass
+    return syn.ssb_population(str(region), years), "synthetic"
+
+
+# ---------------------------------------------------------------- Kartverket / Geonorge (keyless)
+KARTVERKET_STEDSNAVN_URL = "https://ws.geonorge.no/stedsnavn/v1/navn"
+KARTVERKET_ADRESSER_URL = "https://ws.geonorge.no/adresser/v1/sok"
+
+
+def kartverket_place_names(query: str = "Molde", limit: int = 10) -> tuple[pd.DataFrame, str]:
+    """Place-name search from Kartverket/Geonorge. Keyless."""
+    data, src = get_json(KARTVERKET_STEDSNAVN_URL,
+                         params={"sok": query, "treffPerSide": limit})
+    hits = (data or {}).get("navn") or []
+    if hits:
+        rows = []
+        for h in hits:
+            kommune = (h.get("kommuner") or [{}])[0]
+            fylke = (h.get("fylker") or [{}])[0]
+            punkt = h.get("representasjonspunkt") or {}
+            rows.append({
+                "place_id": str(h.get("stedsnummer")), "name": h.get("skrivemåte"),
+                "object_type": h.get("navneobjekttype"),
+                "municipality": kommune.get("kommunenavn"),
+                "municipality_number": kommune.get("kommunenummer"),
+                "county": fylke.get("fylkesnavn"),
+                "lat": punkt.get("nord"), "lon": punkt.get("øst"),
+            })
+        return pd.DataFrame(rows), src
+    return syn.place_names(query), "synthetic"
+
+
+def kartverket_addresses(query: str = "Molde", limit: int = 10) -> tuple[pd.DataFrame, str]:
+    """Address search from Kartverket/Geonorge. Keyless."""
+    data, src = get_json(KARTVERKET_ADRESSER_URL,
+                         params={"sok": query, "treffPerSide": limit})
+    hits = (data or {}).get("adresser") or []
+    if hits:
+        rows = []
+        for h in hits:
+            punkt = h.get("representasjonspunkt") or {}
+            rows.append({
+                "address_id": str(h.get("adresseid")), "address_text": h.get("adressetekst"),
+                "postcode": h.get("postnummer"), "post_place": h.get("poststed"),
+                "municipality": h.get("kommunenavn"),
+                "municipality_number": h.get("kommunenummer"),
+                "lat": punkt.get("lat"), "lon": punkt.get("lon"),
+            })
+        return pd.DataFrame(rows), src
+    return syn.addresses(query), "synthetic"
+
+
+# ---------------------------------------------------------------- MET Norway Locationforecast (keyless)
+MET_LOCATIONFORECAST_URL = "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+
+
+def met_locationforecast(lat: float = 62.737, lon: float = 7.159,
+                         hours: int = 48) -> tuple[pd.DataFrame, str]:
+    """Hourly forecast from MET Norway. Keyless; get_json sends the identifying
+    User-Agent (app + repo) that api.met.no requires."""
+    data, src = get_json(MET_LOCATIONFORECAST_URL, params={"lat": lat, "lon": lon})
+    series = ((data or {}).get("properties") or {}).get("timeseries") or []
+    if series:
+        rows = []
+        for entry in series[:hours]:
+            details = ((entry.get("data") or {}).get("instant") or {}).get("details") or {}
+            next_1h = (entry.get("data") or {}).get("next_1_hours") or {}
+            rows.append({
+                "time": entry.get("time"), "lat": float(lat), "lon": float(lon),
+                "air_temperature": details.get("air_temperature"),
+                "wind_speed": details.get("wind_speed"),
+                "precipitation_mm": (next_1h.get("details") or {}).get("precipitation_amount"),
+                "symbol_code": (next_1h.get("summary") or {}).get("symbol_code"),
+            })
+        df = pd.DataFrame(rows)
+        df["time"] = pd.to_datetime(df["time"], utc=True).dt.tz_convert("Europe/Oslo")
+        return df, src
+    return syn.locationforecast(lat, lon, hours), "synthetic"
+
+
 # ---------------------------------------------------------- data contract wiring
 # Every public connector is wrapped so its frame passes a Pandera contract and
 # lands in a timestamped Parquet snapshot with a drift check. Tests may monkeypatch
@@ -298,6 +399,10 @@ for _fn_name, _contract_name in (
     ("brreg_lookup", "brreg_lookup"),
     ("barentswatch_ais", "barentswatch_ais"),
     ("entur_departures", "entur_departures"),
+    ("ssb_population", "ssb_population"),
+    ("kartverket_place_names", "kartverket_place_names"),
+    ("kartverket_addresses", "kartverket_addresses"),
+    ("met_locationforecast", "met_locationforecast"),
 ):
     globals()[_fn_name] = _contracted(
         _contract_name, _nvdb_contract if _fn_name == "nvdb_objects" else None

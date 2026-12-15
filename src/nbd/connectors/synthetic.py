@@ -147,3 +147,45 @@ def buildings(n: int = 40, seed: int = 8) -> pd.DataFrame:
         "retrofit_cost_mnok": (area * rng.uniform(1.2, 3.5, n) / 1000).round(2),
         "retrofit_saving_pct": rng.uniform(0.12, 0.45, n).round(3),
     })
+
+
+def ssb_population(region: str = "1506", years: int = 5, seed: int = 9) -> pd.DataFrame:
+    """Municipal population by year, shaped like SSB table 07459."""
+    rng = np.random.default_rng(seed)
+    yrs = list(range(2026 - years, 2026))
+    persons = (32000 * (1.008 ** np.arange(years)) + rng.normal(0, 60, years)).round()
+    return pd.DataFrame({"region": str(region), "year": yrs, "persons": persons})
+
+
+def place_names(query: str = "Molde", seed: int = 10) -> pd.DataFrame:
+    """Place-name hits shaped like Kartverket/Geonorge stedsnavn."""
+    return pd.DataFrame([{
+        "place_id": "SYN-PLACE-1", "name": query, "object_type": "By",
+        "municipality": query, "municipality_number": "1506",
+        "county": "Møre og Romsdal", "lat": 62.73752, "lon": 7.15913,
+    }])
+
+
+def addresses(query: str = "Molde", seed: int = 11) -> pd.DataFrame:
+    """Address hits shaped like Kartverket/Geonorge adresser."""
+    return pd.DataFrame([{
+        "address_id": "SYN-ADDR-1", "address_text": f"{query} sentrum 1",
+        "postcode": "6413", "post_place": query.upper(),
+        "municipality": query.upper(), "municipality_number": "1506",
+        "lat": 62.73752, "lon": 7.15913,
+    }])
+
+
+def locationforecast(lat: float = 62.737, lon: float = 7.159, hours: int = 48,
+                     seed: int = 12) -> pd.DataFrame:
+    """Hourly forecast shaped like MET Norway Locationforecast compact."""
+    rng = np.random.default_rng(seed)
+    idx = hourly_index("2026-12-16", hours)
+    temp = temperature("2026-12-16", hours, seed=seed)["air_temperature"].to_numpy()
+    return pd.DataFrame({
+        "time": idx, "lat": float(lat), "lon": float(lon),
+        "air_temperature": temp,
+        "wind_speed": np.clip(rng.normal(6.0, 2.0, hours), 0, None).round(1),
+        "precipitation_mm": np.clip(rng.gamma(0.7, 0.4, hours), 0, None).round(1),
+        "symbol_code": "cloudy",
+    })

@@ -88,9 +88,41 @@ def p_barentswatch():
     return "token ok"
 
 
+def p_ssb():
+    q = {"query": [
+        {"code": "Region", "selection": {"filter": "item", "values": ["1506"]}},
+        {"code": "ContentsCode", "selection": {"filter": "item", "values": ["Personer1"]}},
+        {"code": "Tid", "selection": {"filter": "top", "values": ["1"]}},
+    ], "response": {"format": "json-stat2"}}
+    r = requests.post("https://data.ssb.no/api/v0/en/table/07459", headers=UA, timeout=15, json=q)
+    js = r.json()
+    assert js.get("value"), f"HTTP {r.status_code}, no value"
+    return f"Molde population {int(js['value'][0])}"
+
+
+def p_kartverket():
+    places = _get("https://ws.geonorge.no/stedsnavn/v1/navn",
+                  params={"sok": "Molde", "treffPerSide": 1}).json()
+    assert places.get("navn"), "no place-name hits"
+    addrs = _get("https://ws.geonorge.no/adresser/v1/sok",
+                 params={"sok": "Molde", "treffPerSide": 1}).json()
+    assert addrs.get("adresser"), "no address hits"
+    return f"{places['navn'][0]['skrivemåte']}, {addrs['adresser'][0]['adressetekst']}"
+
+
+def p_met_locationforecast():
+    r = _get("https://api.met.no/weatherapi/locationforecast/2.0/compact",
+             params={"lat": 62.737, "lon": 7.159})
+    series = r.json()["properties"]["timeseries"]
+    assert series, "empty timeseries"
+    temp = series[0]["data"]["instant"]["details"]["air_temperature"]
+    return f"{len(series)} steps, Molde {temp} C"
+
+
 PROBES: dict[str, Callable[[], str]] = {
     "prices": p_prices, "pvgis": p_pvgis, "frost": p_frost, "nvdb": p_nvdb, "trafikkdata": p_trafikkdata,
     "brreg": p_brreg, "entur": p_entur, "barentswatch": p_barentswatch,
+    "ssb": p_ssb, "kartverket": p_kartverket, "met_locationforecast": p_met_locationforecast,
 }
 
 
