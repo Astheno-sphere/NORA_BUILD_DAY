@@ -20,7 +20,7 @@ same PR that changes a module's data source; gates read it (G4 provenance).
 | engines/verdict (sweep/lookup) | mixed | Sensitivity surfaces re-run each workflow; labels follow its inputs | — (method) |
 | solutions/fusen | mixed | PVGIS + spot prices live/cached; building load synthetic | — |
 | solutions/glitre | mixed | Temperature (Frost key/cache) + prices live/cached; load synthetic; closed-loop rewired 2026-12-04 | — |
-| solutions/glitre_choices | mixed | Reference-week prices live/cached; load, weather and cost assumptions synthetic | — |
+| solutions/glitre_choices | mixed | Reference-week prices live/cached; winter weather from Frost (Drammen week 2026-01-12) when live/cached, else synthetic; load and cost assumptions synthetic | — |
 | solutions/vegvesen | mixed | NVDB 570 accidents and speed limits + NVDB 540 traffic volumes (AADT) joined by road, stretch and metre interval live/cached; unmatched or missing 540 falls back to seeded synthetic AADT; length, curvature, ice days, costs synthetic | — |
 | solutions/vegvesen_winter | mixed | Trafikkdata point locations live/cached; lengths and priority synthetic; road graph still owed | — |
 | solutions/statsbygg | mixed | Mean day-ahead price live/cached; building portfolio synthetic | — |
