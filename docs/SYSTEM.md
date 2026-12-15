@@ -37,7 +37,7 @@ No new solver or data source lives in the system layer. The ledger in
 
 Counts from `system.health()`: **48 wired tools**, **46 ready without extra keys**
 (2 connectors need optional keys), **7 layers**, **9 decision workflows**, **9 data
-sources**, **25 MCP tools**.
+sources**, **30 MCP tools**.
 
 ## Layer and tool counts
 
@@ -169,6 +169,17 @@ nbd serve --host 0.0.0.0 --port 3000
 
 `nbd workflow` exits non-zero when any run is refused, so CI can use it as a gate.
 
+## MCP run gateway
+
+`nbd-mcp` exposes 30 tools over stdio. Five tools wrap the gated runner:
+`run_workflow(demo, params)`, `get_run(run_id)`, `list_runs(limit)`,
+`compare_runs(run_id_a, run_id_b)` and `explain_kpi(run_id, kpi)`.
+Each returns `run_id` and provenance (`data_level`, `data_source`, `data_inputs`).
+A refused run returns no KPI numbers. `compare_runs` compares only two gated runs
+of the same workflow. The nine `solve_<name>` tools call `system.run_workflow`
+too, so agent answers can cite a stored run. The other data and solver tools
+remain direct helpers.
+
 ## Web console and API
 
 The console is served by Python's standard-library HTTP server; no web framework was
@@ -198,11 +209,13 @@ Artifact paths are checked to stay inside `out/system/<run_id>/`.
 | `src/nbd/provenance.py` | Per-input labels, overall level and legacy `data_source` parsing |
 | `src/nbd/cli.py` | CLI including `prefetch` and the exact workflow data windows |
 | `src/nbd/connectors/live.py` | Live/cache connectors, PVGIS DST fix, Frost and AIS cache reads |
+| `src/nbd/mcp_server.py` | MCP gateway: data and solver tools, five gated run tools, gated `solve_<name>` |
 | `src/nbd/web.py` | HTTP handler, JSON API, static and artifact serving |
 | `src/nbd/webui/index.html` | Console structure |
 | `src/nbd/webui/app.css` | Console styling |
 | `src/nbd/webui/app.js` | Rendering, workflow runs, selection, probes, inspector |
-| `tests/test_system.py` | Catalog, gated artifacts, refusal on unknown demo, HTTP API + artifact serving |
+| `tests/test_system.py` | Catalog, gated artifacts, MCP run citations and refusals, HTTP API + artifact serving |
+| `docs/ROADMAP.md` | Five loops, tiered task list and success criteria |
 | `tests/test_data_wiring.py` | Cached connector inputs, per-input labels, AIS/Frost caches, PVGIS DST fold |
 | `out/system/<run_id>/` | Generated run folders (gitignored) |
 

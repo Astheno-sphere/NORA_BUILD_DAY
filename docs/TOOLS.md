@@ -19,7 +19,7 @@ manual · watch`):
 - **parked** = deliberately deferred until after 16 Dec 2026 (VR/3D, MATSim,
   Blender/Rhino visuals). Parked is a decision, not an oversight.
 
-**runs-on**: `CLI` (nbd) · `MCP` (nbd-mcp, 25 tools) · `Actions` (GitHub
+**runs-on**: `CLI` (nbd) · `MCP` (nbd-mcp, 30 tools) · `Actions` (GitHub
 runner, network arm) · `laptop-offline` (venue machine, `NBD_OFFLINE=1`) ·
 `VR-3D` (post-event only).
 **licence**: `verify` = not confirmed from a source read for this catalog;
@@ -152,7 +152,8 @@ One-file brief, offline, under 2 s; demos under 60 s on the venue laptop.
 
 | Tool | Subtools | Status | Licence | Runs-on | Companies |
 |---|---|---|---|---|---|
-| mcp (Python SDK) | nbd-mcp server, 25 tools | wired (extra: mcp) | verify | MCP | all |
+| mcp (Python SDK) | nbd-mcp server, 30 tools | wired (extra: mcp) | verify | MCP | all |
+| MCP run gateway (ours) | run_workflow, get_run, list_runs, compare_runs, explain_kpi; run_id + provenance; refused runs carry no KPI numbers | wired | ours | MCP | all |
 | cli.py (ours) | nbd demo/probe/pull-data/companies | wired | ours | CLI | all |
 | decision.py (ours) | Decision Card, ELICIT sheets, 48 h follow-up | wired | ours | CLI, MCP | all |
 | marimo | reactive notebooks, live demo | candidate | verify | laptop-offline | all |

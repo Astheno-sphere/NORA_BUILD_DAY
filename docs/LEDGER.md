@@ -29,7 +29,7 @@ same PR that changes a module's data source; gates read it (G4 provenance).
 | solutions/grieg_offshore | mixed | AIS median speed live/cached when keys or AIS cache exist; wave scenarios and voyage model synthetic | — |
 | report gates G0-G6 | live-real | In main since e9f32fc, CI green 3.11/3.12/3.13 | — |
 | decision card + elicitation | live-real | In main since e9f32fc | — |
-| MCP server (25 tools) | mixed | Wraps the same mixed-label demos | — |
+| MCP server (30 tools) | mixed | Wraps the same mixed-label demos; run tools return run_id and provenance, refused runs return no KPI numbers | — |
 
 Rule: a number may be spoken at a table only if its module is `live-real`
 or `cached-real` AND its run passed gates G0-G6 with a run_id.
