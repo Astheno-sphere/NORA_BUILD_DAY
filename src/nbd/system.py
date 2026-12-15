@@ -151,9 +151,9 @@ SURFACES = {
     "vegvesen": {"param": "budget_mnok", "unit": "MNOK", "values": [20.0, 60.0, 120.0],
                  "kpi": "avoided_accidents_5y_optimised", "kpi_unit": "accidents / 5 yr",
                  "label": "Safety budget vs avoided accidents"},
-    "vegvesen_winter": {"param": "shift_km", "unit": "km", "values": [200.0, 260.0, 340.0],
+    "vegvesen_winter": {"param": "n_trucks", "unit": "trucks", "values": [3, 5, 7],
                         "kpi": "km_saved_pct", "kpi_unit": "%", "fixed": {"fast": True},
-                        "label": "Shift limit vs route km saved"},
+                        "label": "Truck count vs route km saved"},
     "statsbygg": {"param": "budget_mnok", "unit": "MNOK", "values": [40.0, 120.0, 200.0],
                   "kpi": "saving_gwh_optimised", "kpi_unit": "GWh/yr",
                   "label": "Retrofit budget vs energy saved"},
@@ -289,11 +289,10 @@ def _unit_for(key: str) -> str:
 
 # --------------------------------------------------------------------- catalog
 def _tool(tool_id: str, name: str, layer: str, kind: str, description: str,
-          code: str, *, status: str = "connected", mcp: bool = False,
-          note: str = "", **extra: Any) -> dict[str, Any]:
+          code: str, *, status: str = "connected", note: str = "", **extra: Any) -> dict[str, Any]:
     out = {"id": tool_id, "name": name, "layer": layer, "kind": kind,
            "description": description, "code": code, "status": status,
-           "mcp": bool(mcp), "note": note}
+           "note": note}
     out.update(extra)
     return out
 
@@ -523,12 +522,13 @@ def _decision_card(demo: str, contract: dict[str, Any], result) -> DecisionCard:
     )
 
 
-def _build_surface(demo: str) -> dict[str, Any]:
+def _build_surface(demo: str, base_params: dict[str, Any] | None = None) -> dict[str, Any]:
     spec = SURFACES[demo]
     fn = SOLUTIONS[demo]
     rows: list[dict[str, Any]] = []
     for value in spec["values"]:
         kwargs = dict(spec.get("fixed", {}))
+        kwargs.update(base_params or {})
         kwargs[spec["param"]] = value
         result = fn(**kwargs)
         if spec.get("winner"):
@@ -695,7 +695,7 @@ def run_workflow(demo: str, params: dict[str, Any] | None = None, *, with_surfac
     surface, surface_error = None, None
     if with_surface:
         try:
-            surface = _build_surface(demo)
+            surface = _build_surface(demo, params)
         except Exception as exc:  # a failed sweep fails G6, never passes silently
             surface_error = f"{type(exc).__name__}: {exc}"
 
