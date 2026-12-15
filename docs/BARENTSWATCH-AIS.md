@@ -1,48 +1,127 @@
-# BarentsWatch AIS API
+# BarentsWatch AIS API notes
 
-Checked 2026-12-15 against the public OpenAPI document at
-`https://developer.barentswatch.no/docs/bfd/ais-openapi.json` and the
-BarentsWatch developer portal. The test calls used dummy credentials and
-no token, so field shapes come from the OpenAPI schema, not a live pull.
+Checked 2026-12-15 against the official developer docs and the live OpenAPI specs.
 
-## Authentication
+## Status
 
-- Token endpoint: `POST https://id.barentswatch.no/connect/token`
-- Grant: `client_credentials` with scope `ais`
-- Form fields: `client_id`, `client_secret`, `scope=ais`, `grant_type=client_credentials`
-- Live endpoints return `401` without a bearer token.
-- The token endpoint with dummy credentials returns `400 invalid_client`.
-- Use `BW_CLIENT_ID` and `BW_CLIENT_SECRET` in the environment or in `.env`.
+- Live on GitHub Actions 2026-12-15: `fetch-data` prefetched 4008 latest positions
+  and the `data-latest` release now carries the AIS cache.
+- No `BW_CLIENT_ID` / `BW_CLIENT_SECRET` set in this local workspace, so local
+  `nbd probe` skips AIS and local `nbd prefetch` reads cache or stays synthetic.
+- The endpoints answer without a token with HTTP 401. The token endpoint answers
+  with HTTP 400 `invalid_client` for dummy credentials. Both services are reachable.
 
-## Endpoints
+## Access and auth
 
-- Latest positions: `GET https://live.ais.barentswatch.no/v1/latest`
-  - Returns the latest position for every vessel with a recent signal.
-  - Each item has `mmsi`, `latitude`, `longitude`, `speedOverGround`, `courseOverGround`,
-    `trueHeading`, `navStatus`, `shipType` and `msgtime`.
-  - The connector maps this to normalized AIS rows: `mmsi`, `lat`, `lon`, `sog`, `cog`,
-    `heading`, `nav_status`, `ship_type`, `time`.
-- Historic tracks: `GET https://historic.ais.barentswatch.no/v1/historic/tracks/{mmsi}/{fromDate}/{toDate}`
-  - Date format: ISO 8601 date or timestamp.
-  - The vendored path `/v1/historic/mmsiAisPositions/{mmsi}/{fromDate}/{toDate}` returns `404`.
-    Use the OpenAPI path above.
-  - The OpenAPI also lists `GET /v1/historic/tracks/bbox/{fromDate}/{toDate}` and
-    `GET /v1/historic/tracks/area/{fromDate}/{toDate}` for bounding boxes and areas.
+Register a user at https://www.barentswatch.no/minside/ and create an API client.
+Use scope `ais`. The API is free but requires authentication.
 
-## Limits and licence
+Env vars for `nbd`:
 
-- Live positions are rate limited per client. Poll at most once per minute.
-- Historic date ranges are limited; keep windows short and cache the result.
-- Data is from the Norwegian Coastal Administration via BarentsWatch.
-  Check the BarentsWatch terms before redistribution. The repository caches
-  responses under `.cache/` and does not publish raw AIS data in release assets.
+```text
+BW_CLIENT_ID=
+BW_CLIENT_SECRET=
+```
+
+GitHub secrets: `BARENTSWATCH_AIS_CLIENT_ID` and `BARENTSWATCH_AIS_CLIENT_SECRET`.
+The workflows map them to `BW_CLIENT_ID` and `BW_CLIENT_SECRET`.
+
+Token request (form body, not headers):
+
+```text
+POST https://id.barentswatch.no/connect/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=client_credentials&client_id=<id>&client_secret=<secret>&scope=ais
+```
+
+Response: `{"access_token": "...", "expires_in": ..., "token_type": "Bearer"}`.
+Send the token as `Authorization: Bearer <access_token>`.
+
+## Live AIS API
+
+Base URL: `https://live.ais.barentswatch.no`
+Docs: https://live.ais.barentswatch.no/index.html
+OpenAPI: https://live.ais.barentswatch.no/live/openapi/ais/openapi.json
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/v1/latest/combined` | Latest position per MMSI within 24 hours |
+| POST | `/v1/latest/combined` | Same, with a JSON filter |
+| GET, POST | `/v1/latest/ais` | Latest AIS messages per MMSI within 24 hours |
+| GET, POST | `/v1/combined` | Streaming positions and static data (stays open) |
+| GET, POST | `/v1/ais` | Streaming AIS messages (stays open) |
+| GET, POST | `/v1/sse/combined` | Streaming combined data as server-sent events |
+| GET, POST | `/v1/sse/ais` | Streaming AIS as server-sent events |
+| GET | `/v1/openaisarea` | GeoJSON of the open AIS coverage area |
+
+Query parameters for `/v1/latest/combined`: `since` (ISO date-time),
+`modelType` (`Simple` or `Full`), `modelFormat` (`Json`, `Geojson` or
+`FeatureCollection`).
+
+JSON filter for POST `/v1/latest/combined`: `mmsi` (list of ints),
+`shipTypes` (list of ints), `countryCodes` (list of strings),
+`navigationalStatus` (list of ints), `since`, `geometry` (GeoJSON Polygon),
+`modelType`, `modelFormat`.
+
+Simple record fields: `mmsi`, `msgtime`, `longitude`, `latitude`,
+`speedOverGround`, `courseOverGround`, `shipType`, `trueHeading`,
+`navigationalStatus`, `rateOfTurn`, `name`, `stream`.
+
+Full record adds: `imoNumber`, `callSign`, `destination`, `eta`, `draught`
+(1/10 metre), `shipLength`, `shipWidth`, `dimensionA` to `dimensionD`,
+`positionFixingDeviceType`, `reportClass`, `msgtimeStatic`, `altitude`.
+
+The latest response usually has a few thousand vessels.
+
+## Historic AIS API
+
+Base URL: `https://historic.ais.barentswatch.no`
+Docs: https://historic.ais.barentswatch.no/index.html
+OpenAPI: https://historic.ais.barentswatch.no/openapi/ais/openapi.json
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/v1/historic/trackslast24hours/{mmsi}` | Track of one vessel for the last 24 hours |
+| GET | `/v1/historic/tracks/{mmsi}/{fromDate}/{toDate}` | Track of one vessel between two dates |
+| POST | `/v1/historic/mmsiinarea` | MMSI list in a small polygon |
+| GET | `/v2/historic/search?q=` | Search vessels |
+
+`mmsiinarea` body: `msgtimefrom`, `msgtimeto` (ISO date-time) and `polygon`
+(GeoJSON Polygon, less than 500 km2). The polygon input must use coordinates
+in `[lon, lat]`.
+
+The vendored client (`src/nbd/vendor/offsim/barentswatch.py`) uses the historic
+path `/v1/historic/mmsiAisPositions/{mmsi}/{start}/{end}`. That path returns
+HTTP 404. The OpenAPI spec lists `/v1/historic/tracks/{mmsi}/{fromDate}/{toDate}`.
+Do not edit the vendored copy here. Fix it upstream and re-sync with
+`tools/sync_offsim.sh`.
+
+## Coverage and licence
+
+Open AIS data covers the Norwegian economic zone, the Svalbard fishery
+protection zone and the Jan Mayen protection zone. It excludes fishing vessels
+under 15 m and leisure craft or sailing vessels under 45 m. It holds no data
+older than 14 days.
+
+The OpenAPI specs and the terms page state NLOD (Norwegian Licence for Open
+Government Data). Credit "Kystverket / BarentsWatch".
 
 ## Use in nbd
 
-- Connector: `src/nbd/connectors/barentswatch_ais.py`
-- Probe: `p_barentswatch_ais` calls the token endpoint and latest positions.
-- Live pull: `nbd prefetch` and `fetch-data` write `.cache/barentswatch_ais_latest.json`.
-- Grieg workflows use the median AIS speed as an input labelled `live`, `cache` or `synthetic`.
+`src/nbd/connectors/live.py` (`barentswatch_ais`) calls the vendored client's
+`latest()` when credentials exist. It writes a normalized cache to
+`.cache/barentswatch_ais_latest.json` and filters by bbox when given. The
+`grieg` and `grieg_offshore` workflows read median speed from this source.
+Without keys or cache, the connector returns an empty frame and the label stays
+synthetic.
 
-Note: the connector still calls the historic path only on explicit requests. Fix the
-historic URL to `/v1/historic/tracks/...` before using historic tracks in a workflow.
+Check once keys exist:
+
+```bash
+.venv/bin/python -m nbd.cli probe
+.venv/bin/python -m nbd.cli prefetch
+```
+
+See also: [SYSTEM.md](SYSTEM.md), [LEDGER.md](LEDGER.md), [TOOLS.md](TOOLS.md).
+Official docs: https://developer.barentswatch.no/docs/category/ais
