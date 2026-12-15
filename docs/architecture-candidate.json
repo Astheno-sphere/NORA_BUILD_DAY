@@ -88,7 +88,7 @@
    "id": "mcp",
    "type": "backend",
    "label": "MCP Server",
-   "sublabel": "25 tools, nbd-mcp"
+   "sublabel": "30 tools, nbd-mcp"
   },
   {
    "id": "cli",
