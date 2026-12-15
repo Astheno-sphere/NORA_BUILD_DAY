@@ -30,6 +30,9 @@ same PR that changes a module's data source; gates read it (G4 provenance).
 | report gates G0-G6 | live-real | In main since e9f32fc, CI green 3.11/3.12/3.13 | — |
 | decision card + elicitation | live-real | In main since e9f32fc | — |
 | MCP server (30 tools) | mixed | Wraps the same mixed-label demos; run tools return run_id and provenance, refused runs return no KPI numbers | — |
+| data contracts + Parquet cache + drift | live-real | Every connector frame passes a Pandera contract, lands in a UTC-timestamped Parquet snapshot and records drift on schema change; labels unchanged | — |
+| last-winter backtests + CI eval gate | synthetic | Seeded synthetic 2025-12-01 winter benchmark for all 9 workflows; regret and calibration are method checks, not company evidence | — |
+| decision ledger | live-real | Stores only gated runs with choice, owner, review date and measured outcome; regret method is counterfactual or plan forecast | — |
 
 Rule: a number may be spoken at a table only if its module is `live-real`
 or `cached-real` AND its run passed gates G0-G6 with a run_id.
