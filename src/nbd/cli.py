@@ -40,6 +40,7 @@ WORKFLOW_WARM = (
     ("glitre:prices", lambda: live.spot_prices("2026-10-20", 42)),
     ("glitre_choices:prices", lambda: live.spot_prices("2026-01-12", 7)),
     ("vegvesen:accidents", lambda: live.nvdb_objects("trafikkulykke", 1506, 500)),
+    ("vegvesen:traffic", lambda: live.nvdb_objects("trafikkmengde", 1506, 500)),
     ("vegvesen_winter:traffic_points", lambda: live.traffic_points(15)),
     ("statsbygg:prices", lambda: live.spot_prices("2026-12-01", 14)),
     ("grieg:ais", lambda: live.barentswatch_ais()),

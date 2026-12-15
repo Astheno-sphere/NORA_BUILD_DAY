@@ -99,7 +99,12 @@ NVDB_TYPES = {"trafikkulykke": 570, "bru": 60, "fartsgrense": 105, "trafikkmengd
 
 
 def nvdb_objects(type_name: str = "trafikkulykke", kommune: int = 1506, limit: int = 500) -> tuple[pd.DataFrame, str]:
-    """Road objects with their properties flattened to columns. kommune 1506 = Molde, 301 = Oslo."""
+    """Road objects with properties and road location flattened to columns.
+
+    One row per vegsystemreference: an object that spans several stretches gives one
+    row per stretch, so traffic volumes (type 540) can be joined per road and stretch.
+    kommune 1506 = Molde, 301 = Oslo.
+    """
     type_id = NVDB_TYPES.get(type_name, type_name)
     data, src = get_json(NVDB_URL.format(type_id=type_id),
                          params={"kommune": kommune, "inkluder": "egenskaper,lokasjon", "antall": limit},
@@ -107,11 +112,30 @@ def nvdb_objects(type_name: str = "trafikkulykke", kommune: int = 1506, limit: i
     if data and data.get("objekter"):
         rows = []
         for o in data["objekter"]:
-            row = {"id": o.get("id")}
+            base = {"id": o.get("id")}
             for e in o.get("egenskaper", []):
-                row[e.get("navn")] = e.get("verdi")
-            rows.append(row)
+                base[e.get("navn")] = e.get("verdi")
+            loc = o.get("lokasjon") or {}
+            refs = loc.get("vegsystemreferanser") or [None]
+            for ref in refs:
+                ref = ref or {}
+                vs = ref.get("vegsystem") or {}
+                st = ref.get("strekning") or {}
+                row = dict(base)
+                row.update({
+                    "Vegkategori": vs.get("vegkategori"),
+                    "Vegnummer": vs.get("nummer"),
+                    "Strekning": st.get("strekning"),
+                    "Delstrekning": st.get("delstrekning"),
+                    "Fra meter": st.get("fra_meter"),
+                    "Til meter": st.get("til_meter"),
+                    "Lengde": loc.get("lengde"),
+                    "Kortform": ref.get("kortform"),
+                })
+                rows.append(row)
         return pd.DataFrame(rows), src
+    if str(type_id) == str(NVDB_TYPES["trafikkmengde"]):
+        return syn.traffic_volumes(), "synthetic"
     return syn.road_segments(), "synthetic"
 
 

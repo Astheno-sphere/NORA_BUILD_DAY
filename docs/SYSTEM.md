@@ -76,7 +76,7 @@ Every solution records one labelled entry per input in `Result.data_inputs`
 | fusen | PVGIS hourly PV (`pv_production`), day-ahead prices (`spot_prices`) | Building load |
 | glitre | Frost temperature (`temperature`, needs key or cache), day-ahead prices | Feeder load |
 | glitre_choices | Day-ahead prices for 2026-01-12..18 | Load and winter weather scenarios, cost assumptions |
-| vegvesen | NVDB 570 accidents, speed limit and AADT (`nvdb_objects`) | Length, curvature, tunnel, ice days and measure costs |
+| vegvesen | NVDB 570 accidents and speed limits; NVDB 540 traffic volumes (AADT) joined per road and stretch (`nvdb_objects`) | Length, curvature, tunnel, ice days and measure costs |
 | vegvesen_winter | Trafikkdata point locations near Molde (`traffic_points`, county 15) | Segment lengths and priority |
 | statsbygg | Mean day-ahead price over 14 days (`spot_prices`) | Building portfolio |
 | siemens | None: no matching open source | Machine sensor history |
@@ -96,11 +96,16 @@ How data moves:
   (`WORKFLOW_WARM` in `cli.py`), so an offline run gets cached data instead of fallback.
 - `pv_production` floors timestamps in UTC before converting to `Europe/Oslo`, so the
   autumn DST fold no longer breaks live PVGIS parsing.
-- The NVDB connector returns a capped municipal extract (500 objects for Molde; the
-  current sample covers 1996-2006, and the KPI uses the last 5 years of that extract).
-  The run labels the accident, speed and AADT inputs as live/cache, and labels length,
-  curvature, ice days and measure costs as synthetic assumptions. The annual traffic
-  total connector is not joined into the road cells in this version.
+- The NVDB connector returns capped municipal extracts for Molde: 500 accidents
+  (type 570, current sample covers 1996-2006, KPI uses the last 5 years of that
+  extract) and traffic volumes (type 540, ÅDT total per road stretch). Each 540
+  object is flattened per road stretch, then matched to accident cells by road number,
+  stretch (`Historisk hp` to `Strekning`) and metre interval. The run labels accidents
+  and speed limits with the 570 source, `traffic_volume` with the 540 source, and
+  length, curvature, ice days and measure costs as synthetic assumptions. If 540 is
+  unavailable or matches no cell, AADT falls back to a seeded synthetic value and is
+  labelled `traffic_volume:synthetic`. When 540 is present, unmatched cells use the
+  median matched 540 AADT and the note reports coverage.
 
 ## What one workflow run does
 

@@ -8,7 +8,7 @@ same PR that changes a module's data source; gates read it (G4 provenance).
 |---|---|---|---|
 | connectors/prices (hvakosterstrommen) | live-real | Verified live 2026-12-15 from workspace (hourly NO1 prices; workflow windows cached) | — |
 | connectors/pvgis | live-real | Verified live 2026-12-15 (336 hourly rows); UTC floor fix for autumn DST fold | — |
-| connectors/nvdb | live-real | Verified live 2026-12-15: NVDB v4 type 570, keyless with X-Client; returns capped Molde extract (500 objects, 1996-2006) | — |
+| connectors/nvdb | live-real | Verified live 2026-12-15: NVDB v4 types 570 and 540, keyless with X-Client; returns capped Molde extracts (500 accidents 1996-2006, 118 traffic volume objects) | — |
 | connectors/trafikkdata | live-real | Verified live 2026-12-15: 537 traffic registration points in county 15 (GraphQL) | — |
 | connectors/frost | synthetic | Needs FROST_CLIENT_ID (not set); now reads a cached Frost response offline or without a key | 2026-12-12 |
 | connectors/barentswatch (AIS) | synthetic | Needs BW_CLIENT_ID/SECRET (not set); live pull writes a normalized AIS cache reused offline | 2026-12-12 |
@@ -21,7 +21,7 @@ same PR that changes a module's data source; gates read it (G4 provenance).
 | solutions/fusen | mixed | PVGIS + spot prices live/cached; building load synthetic | — |
 | solutions/glitre | mixed | Temperature (Frost key/cache) + prices live/cached; load synthetic; closed-loop rewired 2026-12-04 | — |
 | solutions/glitre_choices | mixed | Reference-week prices live/cached; load, weather and cost assumptions synthetic | — |
-| solutions/vegvesen | mixed | NVDB 570 accidents/speed/AADT live/cached (capped historical extract); length, curvature, ice days, costs synthetic | — |
+| solutions/vegvesen | mixed | NVDB 570 accidents and speed limits + NVDB 540 traffic volumes (AADT) joined by road, stretch and metre interval live/cached; unmatched or missing 540 falls back to seeded synthetic AADT; length, curvature, ice days, costs synthetic | — |
 | solutions/vegvesen_winter | mixed | Trafikkdata point locations live/cached; lengths and priority synthetic; road graph still owed | — |
 | solutions/statsbygg | mixed | Mean day-ahead price live/cached; building portfolio synthetic | — |
 | solutions/siemens | synthetic | No matching open connector; needs historian export (tag, time, value) | — |
@@ -38,7 +38,7 @@ or `cached-real` AND its run passed gates G0-G6 with a run_id.
 
 From the workspace on 2026-12-15 (`nbd prefetch` and `nbd workflow all` live):
 
-- Live OK: spot prices, PVGIS, NVDB 570, Trafikkdata points, Brreg, Entur.
+- Live OK: spot prices, PVGIS, NVDB 570 and 540, Trafikkdata points, Brreg, Entur.
 - Synthetic fallback because keys are unset: Frost temperature, BarentsWatch AIS.
 - All 9 gated workflows passed 7/7 gates live: fusen, glitre, glitre_choices, vegvesen,
   vegvesen_winter and statsbygg mixed; siemens, grieg and grieg_offshore synthetic.

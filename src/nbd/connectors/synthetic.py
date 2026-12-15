@@ -83,6 +83,27 @@ def road_segments(n: int = 120, seed: int = 5) -> pd.DataFrame:
     })
 
 
+def traffic_volumes(n: int = 120, seed: int = 5) -> pd.DataFrame:
+    """Traffic volume objects shaped like NVDB 540 (ÅDT total per road stretch)."""
+    seg = road_segments(n=n, seed=seed)
+    nums = pd.to_numeric(seg["segment_id"].str.extract(r"RV(\d+)-")[0], errors="coerce").fillna(0).astype(int)
+    length_m = (seg["length_km"] * 1000).round(1)
+    return pd.DataFrame({
+        "id": [f"SYN540-{i:03d}" for i in range(n)],
+        "År, gjelder for": 2025,
+        "ÅDT, total": seg["aadt"].astype(int),
+        "ÅDT, andel lange kjøretøy": 10,
+        "Vegkategori": "F",
+        "Vegnummer": nums.to_numpy(),
+        "Strekning": 1,
+        "Delstrekning": 1,
+        "Fra meter": 0.0,
+        "Til meter": length_m.to_numpy(),
+        "Lengde": length_m.to_numpy(),
+        "Kortform": [f"FV{num} S1D1 m0-{int(round(lm))}" for num, lm in zip(nums, length_m)],
+    })
+
+
 def machine_sensors(hours: int = 24 * 30, n_assets: int = 6, seed: int = 6) -> pd.DataFrame:
     """Vibration, temperature, current for rotating equipment; two assets degrade."""
     rng = np.random.default_rng(seed)

@@ -96,7 +96,7 @@ so read the labels in `workflow.json`, `report.json`, `brief.html` or the consol
 | FUSen | PVGIS hourly PV output; day-ahead spot prices | Building load (meter data not connected) |
 | Glitre Nett | Frost hourly temperature (with key or cache); day-ahead prices | Feeder load (AMS/SCADA not connected) |
 | Glitre Nett (choices) | Day-ahead prices for the reference winter week | Load, winter weather and cost assumptions |
-| Statens vegvesen | NVDB 570 accidents, speed limit and AADT (capped Molde extract) | Stretch length, curvature, tunnel, ice days and measure costs |
+| Statens vegvesen | NVDB 570 accidents and speed limits; NVDB 540 traffic volumes (AADT) joined per road and stretch (capped Molde extract) | Stretch length, curvature, tunnel, ice days and measure costs |
 | Statens vegvesen (winter) | Trafikkdata traffic point locations near Molde | Segment lengths and road priority |
 | Statsbygg | Mean day-ahead price over 14 days | Building portfolio and retrofit data |
 | Siemens | None: no open historian connector | Machine sensor history |

@@ -43,6 +43,16 @@ v2.1 connector data in workflows (2026-12-15)
 - [x] `tests/test_data_wiring.py`: cached inputs into fusen, AIS cache into grieg workflows, Frost cache into glitre,
       PVGIS DST parsing; test suite now 58 tests
 
+v2.2 Vegvesen traffic volumes (2026-12-15)
+- [x] `nvdb_objects` flattens road location per vegsystemreference (`Vegkategori`, `Vegnummer`, `Strekning`,
+      `Delstrekning`, `Fra meter`, `Til meter`, `Lengde`, `Kortform`); type 540 fallback returns shaped `synthetic.traffic_volumes()`
+- [x] `vegvesen` joins NVDB 540 traffic volumes to NVDB 570 accident cells by road number, stretch and metre interval;
+      `traffic_volume` is a separate input labelled live/cache/synthetic; unmatched 540 cells fill with matched median;
+      missing/unmatched 540 falls back to seeded synthetic AADT
+- [x] `nbd prefetch` warms the Molde 540 extract; `p_nvdb` probes types 570 and 540
+- [x] `tests/test_data_wiring.py`: 540+570 cached join and 540-missing synthetic fallback tests added; test suite now 60 tests
+- [x] Docs updated: `README.md`, `docs/SYSTEM.md`, `docs/LEDGER.md`
+
 ## Not yet verified
 - [ ] Frost live and BarentsWatch AIS live: secrets not set here; both were tested through seeded cache files.
 - [ ] Entur and Brreg connectors are live but no workflow uses them yet (no matching input need).
@@ -52,7 +62,7 @@ v2.1 connector data in workflows (2026-12-15)
 
 ## Next
 - [ ] Merge PR, run fetch-data once, then `nbd pull-data` here and rerun workflows on the pulled cache
-- [ ] Vegvesen: join NVDB accidents (570) + traffic (540) per stretch; real road graph (offsim roads layer)
+- [ ] Vegvesen: real road graph (offsim roads layer)
 - [ ] Grieg offshore: NORA3 Hs at real installations via fetch-data; fuel curve from AIS speeds
 - [ ] Glitre choices: real KILE rates and SINTEF reinforcement cost ranges
 - [ ] One-page PDF per company (logo palette), printed for the tables

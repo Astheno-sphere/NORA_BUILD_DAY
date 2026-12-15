@@ -4,10 +4,11 @@ They already have Risikokurve (ML risk per road stretch). The open question afte
 a risk map is the decision: which measures, where, under this year's budget. That is
 an optimisation layer on top of their model, not a replacement for it.
 
-Data: NVDB traffic accidents (type 570) from the connector when live or cached.
-The NVDB connector returns a capped municipal extract; it supplies accident counts,
-speed limits and AADT. Stretch length, curvature, tunnel, ice days and measure costs
-are seeded assumptions and are labelled as such in the run's data inputs.
+Data: NVDB traffic accidents (type 570) supply accident counts, road cells and speed
+limits. NVDB traffic volumes (type 540) supply AADT, joined by road number, stretch
+(`Historisk hp` to `Strekning`) and metre interval. Both connectors keep a seeded
+synthetic fallback and each input stays labelled live, cache or synthetic. Stretch
+length, curvature, tunnel, ice days and measure costs are seeded assumptions.
 """
 
 from __future__ import annotations
@@ -25,10 +26,90 @@ NVDB_KOMMUNE = 1506   # Molde
 NVDB_LIMIT = 500
 
 
-def _segments_from_nvdb(acc: pd.DataFrame, seed: int) -> tuple[pd.DataFrame | None, dict]:
-    """Turn real NVDB accident rows into road cells. Only fields present in NVDB are taken from it."""
+def _traffic_index(vol: pd.DataFrame) -> tuple[dict, dict, dict]:
+    """Normalise NVDB 540 traffic rows into road and (road, stretch) interval lookups."""
+    required = {"Vegnummer", "Strekning", "Fra meter", "Til meter", "ÅDT, total"}
+    if vol is None or len(vol) == 0 or not required.issubset(vol.columns):
+        return {}, {}, {}
+    years = (pd.to_numeric(vol["År, gjelder for"], errors="coerce")
+             if "År, gjelder for" in vol.columns else pd.Series(0, index=vol.index))
+    df = pd.DataFrame({
+        "_road": pd.to_numeric(vol["Vegnummer"], errors="coerce"),
+        "_stretch": pd.to_numeric(vol["Strekning"], errors="coerce"),
+        "_from": pd.to_numeric(vol["Fra meter"], errors="coerce"),
+        "_to": pd.to_numeric(vol["Til meter"], errors="coerce"),
+        "_aadt": pd.to_numeric(vol["ÅDT, total"], errors="coerce"),
+        "_year": years.fillna(0),
+        "_id": vol["id"].astype(str) if "id" in vol.columns else np.arange(len(vol)).astype(str),
+    }).dropna(subset=["_road", "_aadt"])
+    df = df[df["_aadt"] > 0]
+    if df.empty:
+        return {}, {}, {}
+    df = (df.sort_values(["_year", "_id"])
+          .drop_duplicates(["_road", "_stretch", "_from", "_to"], keep="last"))
+    # If a stretch has several survey years, use the latest available year.
+    latest = df.groupby(["_road", "_stretch"], dropna=False)["_year"].transform("max")
+    df = df[df["_year"] == latest]
+    by_road = {int(k): g.reset_index(drop=True) for k, g in df.groupby("_road")}
+    by_road_stretch = {
+        (int(k[0]), int(k[1])): g.reset_index(drop=True)
+        for k, g in df.groupby(["_road", "_stretch"]) if pd.notna(k[1])
+    }
+    meta = {
+        "objects": int(vol["id"].nunique()) if "id" in vol.columns else len(vol),
+        "intervals": len(df),
+        "year": int(df["_year"].max()) if len(df) else 0,
+    }
+    return by_road, by_road_stretch, meta
+
+
+def _interval_aadt(group: pd.DataFrame | None, km: float) -> float:
+    if group is None or len(group) == 0 or pd.isna(km):
+        return np.nan
+    bounded = group["_from"].notna() & group["_to"].notna()
+    hit = group[bounded & (group["_from"] <= km) & (km <= group["_to"])]
+    if len(hit):
+        return float(hit["_aadt"].median())
+    # Some 540 objects have a stretch but no interval bounds; use them only when
+    # no bounded interval matched.
+    free = group[~bounded]
+    if len(free):
+        return float(free["_aadt"].median())
+    return np.nan
+
+
+def _match_traffic(recent: pd.DataFrame, by_road: dict, by_road_stretch: dict) -> pd.Series:
+    def numeric(col: str) -> pd.Series:
+        if col not in recent.columns:
+            return pd.Series(np.nan, index=recent.index, dtype=float)
+        return pd.to_numeric(recent[col], errors="coerce")
+
+    roads, kms, stretches = numeric("Historisk vegnummer"), numeric("Historisk kilometerverdi"), numeric("Historisk hp")
+    out: list[float] = []
+    for road, km, stretch in zip(roads, kms, stretches):
+        val = np.nan
+        if pd.notna(road) and pd.notna(km):
+            road_i, km_f = int(road), float(km)
+            if pd.notna(stretch):
+                val = _interval_aadt(by_road_stretch.get((road_i, int(stretch))), km_f)
+            if pd.isna(val):
+                val = _interval_aadt(by_road.get(road_i), km_f)
+        out.append(val)
+    return pd.Series(out, index=recent.index, dtype=float)
+
+
+def _synthetic_aadt(n: int, seed: int) -> np.ndarray:
+    """Seeded traffic volume fallback with the same shape as synthetic road_segments."""
+    rng = np.random.default_rng(seed + 540)
+    return rng.lognormal(8.3, 0.8, n).round().clip(50, None)
+
+
+def _segments_from_nvdb(acc: pd.DataFrame, vol: pd.DataFrame | None, seed: int) -> tuple[pd.DataFrame | None, dict]:
+    """Turn real NVDB accident rows into road cells and join NVDB 540 traffic volumes."""
     if "Ulykkesdato" not in acc.columns or len(acc) < 40:
         return None, {}
+    if "id" in acc.columns:
+        acc = acc.drop_duplicates("id").copy()
     dates = pd.to_datetime(acc["Ulykkesdato"], errors="coerce")
     valid = dates.notna()
     if int(valid.sum()) < 40:
@@ -51,20 +132,21 @@ def _segments_from_nvdb(acc: pd.DataFrame, seed: int) -> tuple[pd.DataFrame | No
     recent["_seg"] = road.replace("", "?") + "-K" + km.replace("", "?")
     recent["_id"] = recent["id"].astype(str) if "id" in recent.columns else recent.index.astype(str)
 
-    if "ÅDT (Ny)" in recent.columns:
-        aadt = pd.to_numeric(recent["ÅDT (Ny)"], errors="coerce")
-    else:
-        aadt = pd.Series(np.nan, index=recent.index)
     if "Fartsgrense" in recent.columns:
         speed = pd.to_numeric(recent["Fartsgrense"], errors="coerce")
     else:
         speed = pd.Series(np.nan, index=recent.index)
-    med_aadt = float(aadt.median()) if aadt.notna().any() else 3000.0
     med_speed = float(speed.median()) if speed.notna().any() else 60.0
 
-    agg = (recent.assign(_aadt=aadt.fillna(med_aadt), _speed=speed.fillna(med_speed))
+    by_road, by_road_stretch, traffic_meta = ({}, {}, {})
+    if vol is not None:
+        by_road, by_road_stretch, traffic_meta = _traffic_index(vol)
+    traffic_aadt = (_match_traffic(recent, by_road, by_road_stretch)
+                    if traffic_meta else pd.Series(np.nan, index=recent.index, dtype=float))
+
+    agg = (recent.assign(_speed=speed.fillna(med_speed), _traffic=traffic_aadt)
            .groupby("_seg", sort=True)
-           .agg(aadt=("_aadt", "mean"), speed_limit=("_speed", "mean"),
+           .agg(aadt=("_traffic", "mean"), speed_limit=("_speed", "mean"),
                 accidents_5y=("_id", "size"), last_accident=("_date", "max"))
            .reset_index())
     n = len(agg)
@@ -83,8 +165,11 @@ def _segments_from_nvdb(acc: pd.DataFrame, seed: int) -> tuple[pd.DataFrame | No
         "segments": n,
         "from": recent["_date"].min().date().isoformat(),
         "to": recent["_date"].max().date().isoformat(),
-        "median_aadt": med_aadt,
         "median_speed": med_speed,
+        "traffic_objects": traffic_meta.get("objects", 0),
+        "traffic_intervals": traffic_meta.get("intervals", 0),
+        "traffic_year": traffic_meta.get("year", 0),
+        "matched_cells": int(agg["aadt"].notna().sum()),
     }
     cols = ["segment_id", "aadt", "speed_limit", "length_km", "curvature", "tunnel",
             "ice_days", "accidents_5y", "measure_cost_mnok"]
@@ -93,30 +178,55 @@ def _segments_from_nvdb(acc: pd.DataFrame, seed: int) -> tuple[pd.DataFrame | No
 
 def run(budget_mnok: float = 60.0, measure_effect: float = 0.30, seed: int = 5) -> Result:
     acc, src_acc = live.nvdb_objects("trafikkulykke", NVDB_KOMMUNE, NVDB_LIMIT)
+    vol, src_traffic = live.nvdb_objects("trafikkmengde", NVDB_KOMMUNE, NVDB_LIMIT)
     seg, meta = (None, {})
     if src_acc in ("live", "cache"):
-        seg, meta = _segments_from_nvdb(acc, seed)
+        seg, meta = _segments_from_nvdb(acc, vol if src_traffic in ("live", "cache") else None, seed)
     if seg is None:
         seg = syn.road_segments(seed=seed)
         src_acc = "synthetic"
+        src_traffic = "synthetic"
         inputs = [
             data_input("accidents", "Road accident records", "synthetic",
                        "seeded synthetic road_segments (NVDB unavailable)", len(seg),
                        "synthetic measures, covariates and costs"),
-            data_input("costs", "Measure costs", "synthetic", "seeded uniform 0.5-12 MNOK per measure", len(seg)),
+            data_input("traffic_volume", "Traffic volume (AADT)", "synthetic",
+                       "seeded synthetic road_segments (NVDB 540 unavailable)", len(seg)),
+            data_input("speed_limit", "Speed limit", "synthetic",
+                       "seeded synthetic road_segments", len(seg)),
+            data_input("length_km", "Stretch length", "synthetic",
+                       "seeded synthetic road_segments", len(seg)),
+            data_input("costs", "Measure costs", "synthetic",
+                       "seeded uniform 0.5-12 MNOK per measure", len(seg)),
             data_input("covariates", "Road covariates", "synthetic",
                        "speed, length, curvature, tunnel and ice days", len(seg)),
         ]
         real_note = ""
     else:
+        matched = int(seg["aadt"].notna().sum())
+        if matched:
+            fill_aadt = float(seg["aadt"].median())
+            seg["aadt"] = seg["aadt"].fillna(fill_aadt)
+            traffic_level = src_traffic
+            traffic_source = "Statens vegvesen NVDB API v4, traffic volumes (type 540), ÅDT total, Molde"
+            traffic_note = (f"matched {matched} of {len(seg)} road/km cells from "
+                            f"{meta['traffic_objects']} NVDB 540 objects ({meta['traffic_intervals']} road-stretch intervals, "
+                            f"latest year {meta['traffic_year']}); unmatched cells filled with median {fill_aadt:.0f}")
+        else:
+            seg["aadt"] = _synthetic_aadt(len(seg), seed)
+            traffic_level = "synthetic"
+            traffic_source = "seeded lognormal synthetic fallback (NVDB 540 unavailable or unmatched)"
+            traffic_note = ("NVDB 540 returned no matching road-stretch interval for the accident cells"
+                            if src_traffic in ("live", "cache")
+                            else "NVDB 540 unavailable; seeded synthetic AADT per road/km cell")
         inputs = [
             data_input("accidents", "Road accident records", src_acc,
                        "Statens vegvesen NVDB API v4, traffic accidents (type 570), Molde", meta["rows"],
                        f"5-year window {meta['from']}..{meta['to']} from a capped {NVDB_LIMIT}-object extract"),
+            data_input("traffic_volume", "Traffic volume (AADT)", traffic_level, traffic_source, len(seg),
+                       traffic_note),
             data_input("speed_limit", "Speed limit", src_acc, "NVDB 570 accident attribute Fartsgrense", len(seg),
                        f"mean per road/km cell; missing values filled with median {meta['median_speed']:.0f} km/h"),
-            data_input("aadt", "Annual average daily traffic", src_acc, "NVDB 570 accident attribute ÅDT (Ny)", len(seg),
-                       f"mean per road/km cell; missing values filled with median {meta['median_aadt']:.0f}"),
             data_input("length_km", "Stretch length", "synthetic",
                        "seeded synthetic 0.5-3.0 km per road/km cell; length is not in the extract", len(seg)),
             data_input("costs", "Measure costs", "synthetic",
@@ -124,8 +234,14 @@ def run(budget_mnok: float = 60.0, measure_effect: float = 0.30, seed: int = 5) 
             data_input("covariates", "Curvature, tunnel and ice days", "synthetic",
                        "seeded synthetic covariates for the Poisson model", len(seg)),
         ]
-        real_note = (f"NVDB accident extract {meta['from']}..{meta['to']} ({meta['rows']} records) supplies accident counts, "
-                     "speed limits and AADT; stretch length, curvature, ice days and measure costs are seeded assumptions")
+        if matched:
+            real_note = (f"NVDB accident extract {meta['from']}..{meta['to']} ({meta['rows']} records) supplies accident counts and speed limits; "
+                         f"NVDB 540 traffic volumes supply AADT for {matched} of {len(seg)} road/km cells (latest year {meta['traffic_year']}, "
+                         f"unmatched filled with median {fill_aadt:.0f}); stretch length, curvature, ice days and measure costs are seeded assumptions")
+        else:
+            real_note = (f"NVDB accident extract {meta['from']}..{meta['to']} ({meta['rows']} records) supplies accident counts and speed limits; "
+                         "AADT is a seeded synthetic fallback because NVDB 540 traffic volumes did not match; "
+                         "stretch length, curvature, ice days and measure costs are seeded assumptions")
 
     X = np.column_stack([np.log(seg["aadt"]), seg["speed_limit"] / 10, seg["curvature"],
                          seg["tunnel"].astype(int), seg["ice_days"] / 10])
