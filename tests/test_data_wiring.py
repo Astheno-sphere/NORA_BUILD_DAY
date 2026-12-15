@@ -88,6 +88,29 @@ def test_frost_cache_can_replace_synthetic_temperature(tmp_path, monkeypatch):
     assert run["surface"]["distinct_outcomes"] >= 2
 
 
+def test_frost_cache_feeds_glitre_choices_weather(tmp_path, monkeypatch):
+    cache = _isolate(tmp_path, monkeypatch)
+    params = {
+        "sources": live.STATIONS["drammen"], "elements": "air_temperature",
+        "referencetime": "2026-01-12/2026-01-19", "timeresolutions": "PT1H",
+    }
+    stamps = pd.date_range("2026-01-12", periods=24 * 7, freq="h", tz="UTC")
+    rows = [{"referenceTime": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
+             "observations": [{"value": float(-6 + 3 * np.sin(i / 12 * np.pi))}]}
+            for i, t in enumerate(stamps)]
+    (cache / f"{_key(live.FROST_URL, params, None)}.json").write_text(
+        json.dumps({"data": rows}), encoding="utf-8")
+
+    run = system.run_workflow("glitre_choices")
+    assert run["all_passed"], run["refused"]
+    weather = next(i for i in run["data_inputs"] if i["key"] == "weather")
+    assert weather["level"] == "cache"
+    assert "Frost" in weather["source"]
+    assert weather["rows"] == 24 * 7
+    assert run["data_level"] == "mixed"
+    assert "weather:cache" in run["data_source"]
+
+
 def _seed_nvdb(cache, type_id: int, objects: list[dict]) -> None:
     params = {"kommune": 1506, "inkluder": "egenskaper,lokasjon", "antall": 500}
     path = cache / f"{_key(live.NVDB_URL.format(type_id=type_id), params, None)}.json"

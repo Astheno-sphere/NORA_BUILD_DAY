@@ -79,15 +79,31 @@ v2.4 data, eval and decision loops (2026-12-15, branch build/loops)
 - [x] `pyproject.toml`: added `pyarrow>=14` for Parquet snapshots
 - [x] `backtest.py`: last-winter benchmark (2025-12-01, seeded synthetic) for all 9 workflows; publishes
       baseline, chosen, oracle, regret with reference and calibration per workflow; `docs/BACKTEST.md`
-- [x] `backtest_gate.py` + `src/nbd/data/backtest_gold.json`: CI eval gate thresholds; `python -m evals.backtest`
+- [x] `backtest_gate.py` + `src/nbd/data/backtest_gold.json`: CI eval gate thresholds; `.venv/bin/python -m evals.backtest`
       and `nbd backtest` write `out/evals/backtest.json`, `backtest.md` and one file per workflow; CI runs the gate
 - [x] `decisions.py`: decision ledger stores gated run, choice, owner, review date, expected KPI, real outcome
       and measured regret (counterfactual or plan forecast); `nbd decision list|record|outcome` CLI
 - [x] Tests: `tests/test_contracts.py`, `tests/test_backtest.py`, `tests/test_decisions.py`; suite 62 -> 72 tests
 - [x] Offline checks 2026-12-15: 72 tests pass; `NBD_OFFLINE=1 nbd demo all` exit 0;
-      `NBD_OFFLINE=1 nbd workflow all` 9/9 with 7/7 gates; `python -m evals.backtest` exit 0;
+      `NBD_OFFLINE=1 nbd workflow all` 9/9 with 7/7 gates; `.venv/bin/python -m evals.backtest` exit 0;
       `nbd backtest` prints 9/9 calibration ok; decision record/outcome/list CLI verified
 - [x] Docs updated: `README.md`, `docs/SYSTEM.md`, `docs/BACKTEST.md`, `docs/LEDGER.md`, `docs/ROADMAP.md`, `STATE.md`
+- [x] BarentsWatch AIS API check 2026-12-15: added `docs/BARENTSWATCH-AIS.md` with verified auth, live and
+      historic paths, fields, coverage and licence; live endpoints return 401 without a token and the token
+      endpoint returns 400 `invalid_client` for dummy credentials; the vendored historic path
+      `/v1/historic/mmsiAisPositions/...` returns 404, the OpenAPI path is
+      `/v1/historic/tracks/{mmsi}/{fromDate}/{toDate}`; no live AIS pull because BW keys are unset
+
+v2.5 open cases (2026-12-15, branch build/open-cases)
+- [x] `nbd pull-data`: strip leading `./` from tar member names before the `cache/` and `registry/`
+      filters; release tarballs now restore cache files and the company registry locally; test in `tests/test_cli.py`
+- [x] `glitre_choices`: winter temperature shape comes from a real Frost week (Drammen, 2026-01-12)
+      when live or cached, with the per-scenario cold shift kept; falls back to seeded synthetic weather;
+      `nbd prefetch` warms the exact Frost window; labels and ledger updated; test in `tests/test_data_wiring.py`
+- [x] Frost config strips whitespace from `FROST_CLIENT_ID` and `FROST_CLIENT_SECRET` values
+- [x] BarentsWatch AIS is live on GitHub Actions (`fetch-data` 2026-12-15: 4008 latest positions);
+      Frost still returns HTTP 401 in live-check (issue #33 open); `docs/BARENTSWATCH-AIS.md` added
+- [x] Test suite 74 tests pass offline; `NBD_OFFLINE=1 nbd workflow all` passes 9/9 with 7/7 gates
 
 ## Not yet verified
 - [ ] Frost live and BarentsWatch AIS live: secrets not set here; both were tested through seeded cache files.
