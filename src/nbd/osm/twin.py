@@ -10,9 +10,12 @@ from typing import Any
 
 import pandas as pd
 
-from .extract import FETCH_BBOX, VIEW_BBOX, extract_slice, load_raw, write_bundle
+from .extract import CONTEXT_BBOX, FETCH_BBOX, VIEW_BBOX, extract_slice, load_raw, write_bundle
 from .graph import OSM_ATTRIBUTION, OSM_LICENCE, NoRouteError, RoadGraph, haversine_m, simulate_route
+from .pbf import load_pbf
 from .render import render_route_plate, render_transient_plate
+from .timetable import MOLDE_FERRY_STOP, TIMETABLE_CACHE, timetable_for_route
+from .water import build_fjord_mask
 
 SLICE_SCHEMA = "osm-twin.slice/1.0"
 DEFAULT_RAW = Path(".cache/osm/molde_overpass_raw.json")
@@ -92,10 +95,12 @@ def _route_geojson(route: dict[str, Any], manifest: dict[str, Any], start_label:
             "properties": {
                 "role": role,
                 "description": description,
-                "source": "OpenStreetMap via Overpass API",
+                "source": manifest.get("source") or "OpenStreetMap via Overpass API",
+                "source_kind": manifest.get("source_kind"),
                 "licence": OSM_LICENCE,
                 "attribution": OSM_ATTRIBUTION,
                 "source_timestamp_osm_base": manifest.get("source_timestamp_osm_base"),
+                "pbf_sha256": manifest.get("pbf_sha256"),
                 "graph_hash": manifest.get("graph_hash"),
                 "geometry_source": "graph edge geometry",
                 "data_level": manifest.get("data_level", "cache"),
@@ -136,10 +141,12 @@ def _route_geojson(route: dict[str, Any], manifest: dict[str, Any], start_label:
         "name": "nora_osm_molde_route",
         "metadata": {
             "description": "Route on real OSM graph edges with ferry leg on OSM ferry geometry",
-            "source": "OpenStreetMap via Overpass API",
+            "source": manifest.get("source") or "OpenStreetMap via Overpass API",
+            "source_kind": manifest.get("source_kind"),
             "licence": OSM_LICENCE,
             "attribution": OSM_ATTRIBUTION,
             "source_timestamp_osm_base": manifest.get("source_timestamp_osm_base"),
+            "pbf_sha256": manifest.get("pbf_sha256"),
             "graph_hash": manifest.get("graph_hash"),
         },
         "features": features,
@@ -151,6 +158,7 @@ def run_slice(
     *,
     raw_path: str | Path = DEFAULT_RAW,
     meta_path: str | Path = DEFAULT_META,
+    pbf_path: str | Path | None = None,
     start_name: str = "Molde",
     end_name: str = "Furneset",
     departure: str = SCENARIO_DEPARTURE,
@@ -158,9 +166,15 @@ def run_slice(
     dt_s: float = SCENARIO_DT_S,
     graph_bbox: tuple[float, float, float, float] = FETCH_BBOX,
     view_bbox: tuple[float, float, float, float] = VIEW_BBOX,
+    timetable: bool = True,
+    timetable_cache: str | Path = TIMETABLE_CACHE,
+    timetable_stop_id: str = MOLDE_FERRY_STOP,
 ) -> dict[str, Any]:
     """Extract, route, simulate and render one reproducible slice."""
-    raw, meta = load_raw(raw_path, meta_path)
+    if pbf_path is not None:
+        raw, meta = load_pbf(pbf_path, bbox=graph_bbox, context_bbox=CONTEXT_BBOX)
+    else:
+        raw, meta = load_raw(raw_path, meta_path)
     bundle = extract_slice(raw, meta, graph_bbox=graph_bbox, view_bbox=view_bbox)
     graph: RoadGraph = bundle["graph"]
     manifest = dict(bundle["manifest"])
@@ -169,7 +183,6 @@ def run_slice(
     graph.manifest = manifest
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    paths = write_bundle(out, bundle)
 
     places = bundle["places"]
     start_place = _place_lookup(places, start_name)
@@ -183,17 +196,49 @@ def run_slice(
     if terminal is not None and terminal[0] != start_node:
         end_node = terminal[0]
         endpoint_policy = "end snapped to nearest OSM ferry terminal (clean crossing endpoint)"
+    base_route = graph.route(
+        start_node,
+        end_node,
+        speed_factor=speed_factor,
+        ferry_wait_s=0.0,
+        start_label=start_name,
+        end_label=end_name,
+    )
+    if timetable:
+        timetable_info = timetable_for_route(
+            base_route,
+            departure,
+            stop_place_id=timetable_stop_id,
+            cache_path=timetable_cache,
+        )
+    else:
+        timetable_info = {
+            "status": "disabled",
+            "source": "none",
+            "stop_place_id": timetable_stop_id,
+            "wait_s": None,
+            "reason": "timetable flag off",
+        }
+    wait_s = timetable_info.get("wait_s") if timetable_info.get("status") == "joined" else None
     route = graph.route(
         start_node,
         end_node,
         speed_factor=speed_factor,
+        ferry_wait_s=wait_s,
         start_label=start_name,
         end_label=end_name,
+    )
+    route["timetable"] = timetable_info
+    route["wait_policy"] = (
+        "Entur timetable: next departure after quay arrival"
+        if wait_s is not None
+        else "OSM interval / 2 (expected wait assumption)"
     )
     reference_route = graph.route(
         start_node,
         end_node,
         speed_factor=1.0,
+        ferry_wait_s=wait_s,
         start_label=start_name,
         end_label=end_name,
     )
@@ -240,6 +285,27 @@ def run_slice(
             "label": "No road-only route in this extract when ferry edges are removed",
         }
 
+    ferry_segments = [s for s in route["segments"] if s["phase"] == "ferry"]
+    sea_seed = None
+    if ferry_segments:
+        mid_seg = ferry_segments[len(ferry_segments) // 2]
+        mid_coords = mid_seg["coords"]
+        sea_seed = tuple(mid_coords[len(mid_coords) // 2])
+    sea_mask = build_fjord_mask(bundle["bays"], view_bbox, seed_points=[sea_seed] if sea_seed else None,
+                                land_points=[start_ll])
+    if sea_mask:
+        bundle["water"] = list(bundle["water"]) + sea_mask
+        manifest["sea_mask_polygons"] = len(sea_mask)
+        manifest["sea_mask_area_km2"] = round(sum(float(p.get("area_km2") or 0.0) for p in sea_mask), 3)
+        manifest["sea_mask_source"] = "OSM natural=bay centerlines, buffered"
+    else:
+        manifest["sea_mask_polygons"] = 0
+        manifest["sea_mask_area_km2"] = 0.0
+        manifest["sea_mask_source"] = "none; coastline linework only"
+    bundle["manifest"] = manifest
+    graph.manifest = manifest
+    paths = write_bundle(out, bundle)
+
     states = simulate_route(route, departure=departure, dt_s=dt_s)
     state_parquet = out / "twin_state.parquet"
     state_csv = out / "twin_state.csv"
@@ -280,11 +346,16 @@ def run_slice(
         "schema_version": SLICE_SCHEMA,
         "slice": "S1 Molde vertical slice",
         "place": manifest.get("place"),
-        "geometry_source": "OpenStreetMap via Overpass API",
+        "geometry_source": manifest.get("source") or "OpenStreetMap via Overpass API",
+        "source_kind": manifest.get("source_kind"),
         "source_endpoint": manifest.get("source_endpoint"),
         "source_url": manifest.get("source_url"),
         "source_timestamp_osm_base": manifest.get("source_timestamp_osm_base"),
         "raw_sha256": manifest.get("raw_sha256"),
+        "pbf_path": manifest.get("pbf_path"),
+        "pbf_sha256": manifest.get("pbf_sha256"),
+        "pbf_bytes": manifest.get("pbf_bytes"),
+        "pbf_header_timestamp": manifest.get("pbf_header_timestamp"),
         "source_bbox_wgs84": manifest.get("source_bbox_wgs84"),
         "view_bbox_wgs84": list(view_bbox),
         "licence": OSM_LICENCE,
@@ -299,6 +370,9 @@ def run_slice(
             "maxspeed_sources": manifest.get("maxspeed_sources"),
             "water_polygons": manifest.get("water_polygons"),
             "coastline_ways": manifest.get("coastline_ways"),
+            "bay_centerlines": manifest.get("bay_centerlines"),
+            "sea_mask_polygons": manifest.get("sea_mask_polygons"),
+            "sea_mask_area_km2": manifest.get("sea_mask_area_km2"),
             "places": manifest.get("places"),
         },
         "route": {
@@ -314,6 +388,7 @@ def run_slice(
             "edge_count": len(route["edges"]),
             "endpoint_policy": endpoint_policy,
             "wait_policy": route["wait_policy"],
+            "timetable": route.get("timetable"),
             "segments": [s["phase"] for s in route["segments"]],
             "route_sha256": _sha256_text(json.dumps(route, sort_keys=True, separators=(",", ":"))),
         },
@@ -332,10 +407,11 @@ def run_slice(
         "assumptions": [
             f"Winter road speed factor {speed_factor:.2f} (scenario)",
             "Untagged maxspeed uses road-class default (scenario)",
-            "Ferry duration from OSM duration tag; wait = OSM interval / 2 (scenario)",
-            "Departure time is a scenario input; timetable not connected",
+            "Ferry duration from OSM duration tag",
+            route["wait_policy"],
+            "Departure time is a scenario input; timetable is joined when Entur data is available",
             endpoint_policy,
-            "Fjord water is OSM coastline linework; lakes are OSM water polygons",
+            "Sea mask buffers OSM natural=bay centerlines; buffer width is a display assumption",
             "Not a measured trip and not company evidence",
         ],
         "files": {
@@ -387,12 +463,13 @@ def summary_text(result: dict[str, Any]) -> str:
     route = tm["route"]
     lines = [
         f"NORA OSM twin slice · {tm['place']}",
-        f"  source: OpenStreetMap via Overpass API · snapshot {tm['source_timestamp_osm_base']} · {tm['data_level']}",
+        f"  source: {tm.get('geometry_source')} · snapshot {tm['source_timestamp_osm_base']} · {tm['data_level']}",
         f"  graph: {tm['graph_stats']['edges']} edges · {tm['graph_stats']['nodes']} nodes · sha256 {str(tm['graph_hash'])[:16]}…",
         f"  route: {route['from']['label']} -> {route['to']['label']} · {route['distance_km']} km "
         f"({route['road_km']} road + {route['ferry_km']} ferry)",
         f"  time: {route['drive_min']} min drive + {route['ferry_wait_min']} min wait + {route['ferry_min']} min ferry "
         f"= {route['total_min']} min scenario estimate",
+        f"  wait: {route.get('wait_policy')}",
         f"  states: {tm['transient']['rows']} rows at {tm['transient']['dt_s']:.0f} s · phases {', '.join(tm['transient']['phases'])}",
         f"  plates: {result['paths']['route_plate']} · {result['paths']['transient_plate']}",
         f"  manifest: {result['paths']['twin_manifest']}",
