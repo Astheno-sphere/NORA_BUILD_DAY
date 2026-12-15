@@ -40,7 +40,8 @@ def p_frost():
     if not cid:
         return "skipped (no FROST_CLIENT_ID)"
     d = date.today() - timedelta(days=2)
-    r = requests.get("https://frost.met.no/observations/v0.jsonld", auth=(cid, ""), timeout=15,
+    r = requests.get("https://frost.met.no/observations/v0.jsonld",
+                     auth=(cid.strip(), (os.getenv("FROST_CLIENT_SECRET") or "").strip()), timeout=15,
                      params={"sources": "SN18700", "elements": "air_temperature", "referencetime": f"{d}/{d + timedelta(days=1)}"})
     assert r.status_code == 200 and r.json().get("data"), f"HTTP {r.status_code}"
     return f"{len(r.json()['data'])} obs"
