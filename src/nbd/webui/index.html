@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="NORA Decision System control plane: architecture, connected tools, gated workflows, sensitivity surfaces and live source probes.">
+  <meta name="color-scheme" content="light">
+  <title>NORA Decision System · Control Plane</title>
+  <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="#top" aria-label="NORA Decision System, back to top">
+        <img src="/assets/mark.svg" alt="" class="brand-mark" width="36" height="36">
+        <span class="brand-text"><strong>NORA</strong><span>Decision System</span></span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="#architecture">Architecture</a>
+        <a href="#workspace">Workflows</a>
+        <a href="#tools">Tools</a>
+        <a href="#sources">Sources</a>
+      </nav>
+      <div class="top-meta">
+        <span class="top-chip" id="mode-chip"><i aria-hidden="true"></i><span id="mode-chip-text">Connecting</span></span>
+        <a class="top-link" href="/architecture" target="_blank" rel="noopener">Full diagram <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-backdrop" aria-hidden="true"></div>
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span aria-hidden="true"></span>Decision engine · Problem-Solving Day · 16 Dec 2026</p>
+          <h1>Many tools.<br><em>One defended decision.</em></h1>
+          <p class="lede">Norwegian open data, forecasts, simulations and solvers, connected into one auditable pipeline. Every run passes seven gates before a number reaches the brief.</p>
+          <div class="hero-actions">
+            <button class="btn btn-primary" id="run-all-btn" type="button"><span class="btn-label">Run all 9 workflows</span><span class="btn-arrow" aria-hidden="true">→</span></button>
+            <button class="btn btn-ghost" id="probe-hero-btn" type="button">Probe live sources</button>
+          </div>
+          <dl class="hero-stats" aria-label="System at a glance">
+            <div><dt>Connected tools</dt><dd id="stat-tools">–</dd></div>
+            <div><dt>Architecture layers</dt><dd id="stat-layers">–</dd></div>
+            <div><dt>Decision workflows</dt><dd id="stat-workflows">–</dd></div>
+            <div><dt>MCP tools</dt><dd id="stat-mcp">–</dd></div>
+          </dl>
+        </div>
+
+        <aside class="status-card" aria-label="System status">
+          <div class="status-top">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span>System status</span>
+            <span class="status-tag" id="status-mode">Connecting</span>
+          </div>
+          <div class="status-metrics">
+            <div><span class="status-number" id="status-ready">–</span><span class="status-caption">tools ready now</span></div>
+            <div><span class="status-number" id="status-sources">–</span><span class="status-caption">data sources wired</span></div>
+          </div>
+          <ul class="status-list">
+            <li><span>Engine core</span><b class="ok">Ready</b></li>
+            <li><span>Open-data keys</span><b id="status-keys">…</b></li>
+            <li><span>Offline cache</span><b id="status-cache">…</b></li>
+            <li><span>Gate policy</span><b class="ok">G0–G6</b></li>
+          </ul>
+          <div class="status-flow" aria-hidden="true">
+            <span>L0</span><i></i><span>L1</span><i></i><span>L2</span><i></i><span>L3</span><i></i><span>L4</span><i></i><span>L5</span><i></i><span>L6</span>
+          </div>
+          <p class="status-foot">Every number is tied to its source and run. Each run labels every input as live, cached or synthetic.</p>
+        </aside>
+      </div>
+    </section>
+
+    <div class="run-bar" id="run-bar" hidden>
+      <div class="wrap run-bar-inner">
+        <span class="run-spinner" aria-hidden="true"></span>
+        <span class="run-bar-text" id="run-bar-text" role="status" aria-live="polite">Running workflow…</span>
+        <span class="run-bar-progress" id="run-bar-progress" aria-hidden="true"></span>
+      </div>
+    </div>
+
+    <section class="section architecture" id="architecture">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span aria-hidden="true"></span>System architecture</p>
+            <h2>Seven layers, wired end to end</h2>
+          </div>
+          <p class="section-note">Data enters at L0 and leaves as a gated brief at L6. Select a layer to inspect its connected tools.</p>
+        </div>
+        <div class="pipeline-wrap">
+          <div class="pipeline" id="pipeline" aria-label="Architecture layers"></div>
+        </div>
+        <div class="arch-notes">
+          <div class="arch-note"><span class="arch-note-k">Network arm</span><p>Live or cached connector data enters at L0 with a labelled per-input fallback. Seeded synthetic data keeps every workflow runnable offline.</p></div>
+          <div class="arch-note"><span class="arch-note-k">Gate contract</span><p>A failed gate blocks <code>report.json</code> and the brief. There is no partial report.</p></div>
+          <div class="arch-note"><span class="arch-note-k">One engine, three doors</span><p>CLI, MCP and this console call the same workflows and the same gates.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section workspace" id="workspace">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span aria-hidden="true"></span>Decision console</p>
+            <h2>Run a workflow. Read the evidence.</h2>
+          </div>
+          <p class="section-note">Pick one of nine workflows. Each run builds a Decision Card, checks G0–G6 and writes an offline brief.</p>
+        </div>
+        <div class="workspace-grid">
+          <div class="demos-panel">
+            <div class="panel-head">
+              <h3>Decision workflows</h3>
+              <span class="panel-count" id="demo-count">–</span>
+            </div>
+            <div class="demo-list" id="demo-list"></div>
+          </div>
+          <aside class="inspector" id="inspector" aria-live="polite" aria-label="Run inspector">
+            <div class="inspector-idle">
+              <p class="eyebrow light"><span aria-hidden="true"></span>Awaiting a run</p>
+              <h3>No number<br>without a gate.</h3>
+              <p>Choose a workflow and run it. The inspector shows the Decision Card, seven gate checks, sourced KPIs, the sensitivity surface and every artifact.</p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="section tools-section" id="tools">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span aria-hidden="true"></span>Tool catalog</p>
+            <h2>Connected tool catalog</h2>
+          </div>
+          <p class="section-note">Every capability below exists in this repository and is wired to the same engine. Green means ready; amber means an optional API key is not set.</p>
+        </div>
+        <div class="tool-filters" id="tool-filters" aria-label="Filter tools by layer"></div>
+        <div class="tool-groups" id="tool-groups"></div>
+      </div>
+    </section>
+
+    <section class="section sources-section" id="sources">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span aria-hidden="true"></span>Open data</p>
+            <h2>Nine sources with a fallback</h2>
+          </div>
+          <button class="btn btn-outline" id="probe-btn" type="button">Probe live sources</button>
+        </div>
+        <p class="sources-lede" id="probe-summary">Source cards show which optional keys are configured. Run a probe to test the live endpoints; missing keys and offline networks never stop a workflow.</p>
+        <div class="source-grid" id="source-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <img src="/assets/mark.svg" alt="" width="34" height="34">
+        <div>
+          <strong>NORA Decision System</strong>
+          <p>Independent student build for Problem-Solving Day, 16 December 2026, Oslo. Method demos, not company results.</p>
+        </div>
+      </div>
+      <div class="footer-links">
+        <a href="#architecture">Architecture</a>
+        <a href="#tools">Tools</a>
+        <a href="/architecture" target="_blank" rel="noopener">Full diagram ↗</a>
+      </div>
+    </div>
+  </footer>
+
+  <noscript>
+    <div class="noscript">This console needs JavaScript. The CLI works without it: <code>nbd system</code> and <code>nbd workflow all</code>.</div>
+  </noscript>
+  <script src="/app.js" defer></script>
+</body>
+</html>

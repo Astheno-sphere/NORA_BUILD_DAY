@@ -10,10 +10,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ..connectors import synthetic as syn
+from ..connectors import live, synthetic as syn
 from ..core import Result
 from ..engines.ensemble import run_ensemble
 from ..engines.optimise import battery_dispatch
+from ..provenance import data_input, input_label
 
 HOURS = 24 * 7                     # one design winter week per scenario
 WEEKS_AT_RISK = 8                  # cold weeks per year where the feeder can overload
@@ -49,6 +50,11 @@ def run(n_scenarios: int = 60, limit_kw: float = 1250.0, base_kw: float = 900.0,
         seed: int = 42) -> Result:
     scen = _scenarios(n_scenarios, seed)
     yearly = WEEKS_AT_RISK  # scale one design week to a year of exposure
+    prices, src_p = live.spot_prices("2026-01-12", 7)
+    batt_price = prices["nok_per_kwh"].to_numpy()
+    if len(batt_price) != HOURS:
+        batt_price = np.full(HOURS, 0.5)
+        src_p = "synthetic"
 
     def over_cost(over_kwh_week: float) -> float:
         return over_kwh_week * yearly * voll_nok_per_kwh / 1e6
@@ -62,7 +68,7 @@ def run(n_scenarios: int = 60, limit_kw: float = 1250.0, base_kw: float = 900.0,
 
     def battery(sc):
         load = _week(sc, base_kw)
-        r = battery_dispatch(np.full(HOURS, 0.5), load, None, cap_kwh=battery_kwh, p_kw=battery_kw,
+        r = battery_dispatch(batt_price, load, None, cap_kwh=battery_kwh, p_kw=battery_kw,
                              allow_export=False, import_limit_kw=limit_kw, over_limit_penalty=voll_nok_per_kwh)
         over = float(np.clip(r["grid_import"] - limit_kw, 0, None).sum())
         return {"cost_mnok_year": _annuity(battery_mnok, 15) + over_cost(over), "overload_mwh_year": over * yearly / 1e3}
@@ -87,6 +93,17 @@ def run(n_scenarios: int = 60, limit_kw: float = 1250.0, base_kw: float = 900.0,
     kpis.update({f"{o}_overload_mwh_p90": float(s.loc[o, ("overload_mwh_year", "p90")]) for o in s.index})
     kpis.update({"best_minus_runner_up_mnok": cmp.mean_diff, "ci_low": cmp.ci_low, "ci_high": cmp.ci_high,
                  "best_wins_share": cmp.p_a_better})
+    inputs = [
+        data_input("prices", "Day-ahead spot prices", src_p,
+                   "Nord Pool day-ahead via hvakosterstrommen.no", len(prices),
+                   "reference winter week from 2026-01-12; used for battery arbitrage"),
+        data_input("load", "Feeder load scenarios", "synthetic",
+                   "seeded synthetic load with cold-week, growth and new-connection draws", n_scenarios * HOURS,
+                   "no AMS/SCADA connector"),
+        data_input("weather", "Winter temperature scenarios", "synthetic",
+                   "seeded synthetic temperature for each design week", n_scenarios * HOURS,
+                   "Frost key not required here; scenario weather is synthetic"),
+    ]
     return Result(
         company="Glitre Nett (choices)",
         problem="Which option for a congested feeder: reinforce, battery, flexibility contract or wait?",
@@ -94,11 +111,12 @@ def run(n_scenarios: int = 60, limit_kw: float = 1250.0, base_kw: float = 900.0,
                   "Simulate: Monte Carlo over cold winters, load growth and new connections (common random numbers)",
                   "Optimise inside each run: battery dispatch LP against the limit; compare options with paired 95 % CI"],
         kpis=kpis,
-        data_source="synthetic load and weather (Frost connector ready; AMS + SCADA in a pilot)",
+        data_source=input_label(inputs), data_inputs=inputs,
         assumptions=[f"Best option here: {best}. {cmp.text()}",
                      f"Value of lost load {voll_nok_per_kwh} NOK/kWh (placeholder for KILE rates)",
                      f"{WEEKS_AT_RISK} at-risk weeks per year; reinforcement 40 y, battery 15 y, 4 % rate",
-                     "All costs are placeholders: the value is the method, the ranking changes with their numbers"],
+                     f"Battery arbitrage prices are day-ahead hourly prices for 2026-01-12..18 ({src_p} when available)",
+                     "Load, weather and cost assumptions are placeholders: the value is the method; the ranking changes with their numbers"],
         pilot="One feeder in the queue: their limit, costs, KILE rates and 3 winters of AMS -> the same ensemble with real inputs",
         table=table,
     )

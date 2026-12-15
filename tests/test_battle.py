@@ -11,6 +11,7 @@ GitHub CI is the executor; these tests never touch the network.
 import os, time
 os.environ["NBD_OFFLINE"] = "1"
 import numpy as np, pandas as pd, pytest
+from nbd.provenance import input_label, overall_level
 from nbd.solutions import SOLUTIONS
 
 
@@ -29,6 +30,10 @@ def test_demo_never_claims_live_on_empty_cache(name, tmp_path, monkeypatch):
     r = SOLUTIONS[name]()
     src = r.data_source.lower()
     assert "live" not in src.replace("synthetic", ""), f"{name} claims live on empty cache: {r.data_source}"
+    assert r.data_inputs, f"{name} has no per-input provenance"
+    assert r.data_source == input_label(r.data_inputs)
+    assert all(i["level"] == "synthetic" for i in r.data_inputs), f"{name} claims real data on empty cache: {r.data_inputs}"
+    assert overall_level(r.data_inputs) == "synthetic"
 
 
 def test_glitre_labels_cache_when_temperature_comes_from_cache(monkeypatch):

@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from nbd.engines.optimise import battery_dispatch, knapsack_select, speed_plan
+from nbd.provenance import input_label, overall_level
 from nbd.solutions import SOLUTIONS
 
 
@@ -33,3 +34,7 @@ def test_every_solution_runs_offline(name, tmp_path):
     r = SOLUTIONS[name]()
     assert r.kpis and r.approach and r.pilot
     assert r.save(tmp_path).exists()
+    assert r.data_inputs, f"{name} has no per-input provenance"
+    assert r.data_source == input_label(r.data_inputs)
+    assert overall_level(r.data_inputs) in ("live", "cache", "synthetic", "mixed", "labelled")
+    assert all(i["level"] in ("live", "cache", "synthetic", "labelled") for i in r.data_inputs)

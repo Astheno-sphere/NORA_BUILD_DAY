@@ -40,7 +40,7 @@ nbd-mcp = "nbd.mcp_server:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-nbd = ["data/*.yaml", "data/*.json"]
+nbd = ["data/*.yaml", "data/*.json", "webui/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

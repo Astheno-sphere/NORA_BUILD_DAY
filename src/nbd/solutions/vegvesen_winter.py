@@ -11,8 +11,10 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from ..connectors import live
 from ..core import Result
 from ..engines.routing import distance_matrix, route_length, solve_cvrp
+from ..provenance import data_input, input_label
 
 DEPOT = (7.16, 62.737)   # Molde area (lon, lat), illustrative
 
@@ -31,6 +33,36 @@ def _segments(n: int, seed: int) -> pd.DataFrame:
     })
 
 
+def _segments_from_points(pts: pd.DataFrame, n: int, seed: int, max_km: float = 70.0) -> tuple[pd.DataFrame | None, int]:
+    """Pick n real Trafikkdata points spread by distance around the Molde depot."""
+    if not {"id", "name", "lat", "lon"}.issubset(pts.columns) or len(pts) < max(20, n):
+        return None, 0
+    lat0, lon0 = DEPOT[1], DEPOT[0]
+    dist = np.hypot((pts["lat"] - lat0) * 111.0,
+                    (pts["lon"] - lon0) * 111.32 * np.cos(np.radians(lat0)))
+    cand = pts.assign(_km=dist).loc[dist <= max_km].sort_values(["_km", "id"]).reset_index(drop=True)
+    if len(cand) < max(20, n):
+        cand = pts.assign(_km=dist).sort_values(["_km", "id"]).head(max(n, 45)).reset_index(drop=True)
+    if len(cand) < n:
+        return None, 0
+    pool = len(cand)
+    if len(cand) > n:
+        idx = np.unique(np.linspace(0, len(cand) - 1, n).round().astype(int))
+        cand = cand.iloc[idx].reset_index(drop=True)
+    rng = np.random.default_rng(seed)
+    lon, lat = cand["lon"].to_numpy(float), cand["lat"].to_numpy(float)
+    angle = np.arctan2(lat - lat0, (lon - lon0) * np.cos(np.radians(lat0)))
+    seg = pd.DataFrame({
+        "segment": cand["id"].astype(str).to_numpy(),
+        "name": cand["name"].astype(str).to_numpy(),
+        "lon": lon, "lat": lat,
+        "length_km": rng.uniform(1.5, 9.0, len(cand)).round(1),
+        "priority": rng.choice(["A", "B", "C"], len(cand), p=[0.25, 0.45, 0.30]),
+        "angle": angle,
+    })
+    return seg, pool
+
+
 def _sector_baseline(seg: pd.DataFrame, D: np.ndarray, n_trucks: int) -> list[list[int]]:
     """Fixed districts: split the compass into equal sectors, nearest-neighbour inside each."""
     sectors = (seg["angle"] / (2 * np.pi) * n_trucks).astype(int).clip(0, n_trucks - 1).to_numpy()
@@ -44,8 +76,35 @@ def _sector_baseline(seg: pd.DataFrame, D: np.ndarray, n_trucks: int) -> list[li
     return routes
 
 
-def run(n_segments: int = 45, n_trucks: int = 5, shift_km: float = 260.0, speed_kmh: float = 35.0, seed: int = 21) -> Result:
-    seg = _segments(n_segments, seed)
+def run(n_segments: int = 45, n_trucks: int = 5, shift_km: float = 260.0, speed_kmh: float = 35.0,
+        seed: int = 21, fast: bool = False) -> Result:
+    # fast=True shortens solver limits for sensitivity previews; the demo default is unchanged.
+    main_limit_s, sub_limit_s = (1, 1) if fast else (8, 5)
+    pts, src_pts = live.traffic_points(15)
+    seg, pool = (None, 0)
+    if src_pts in ("live", "cache"):
+        seg, pool = _segments_from_points(pts, n_segments, seed)
+    if seg is None:
+        seg = _segments(n_segments, seed)
+        src_pts = "synthetic"
+        inputs = [
+            data_input("geometry", "Road segment locations", "synthetic",
+                       "seeded random points around the Molde depot", n_segments),
+            data_input("lengths", "Segment lengths", "synthetic", "seeded 1.5-9.0 km per segment", n_segments),
+            data_input("priority", "Road priority", "synthetic", "seeded A/B/C class per segment", n_segments),
+        ]
+        geo_note = "Road geometry, lengths and priority are synthetic around Molde"
+    else:
+        inputs = [
+            data_input("geometry", "Traffic point locations", src_pts,
+                       "Statens vegvesen Trafikkdata GraphQL traffic registration points, county 15", len(seg),
+                       f"{len(seg)} of {pool} points within 70 km of the Molde depot, spread by distance"),
+            data_input("lengths", "Segment lengths", "synthetic",
+                       "seeded 1.5-9.0 km per traffic point; length is not in Trafikkdata", len(seg)),
+            data_input("priority", "Road priority", "synthetic",
+                       "seeded A/B/C class; traffic volumes are not joined per point", len(seg)),
+        ]
+        geo_note = f"Locations are {len(seg)} Trafikkdata traffic points near Molde ({src_pts}); lengths and priority are synthetic"
     lon = np.r_[DEPOT[0], seg["lon"].to_numpy()]
     lat = np.r_[DEPOT[1], seg["lat"].to_numpy()]
     D = distance_matrix(lon, lat)
@@ -53,7 +112,7 @@ def run(n_segments: int = 45, n_trucks: int = 5, shift_km: float = 260.0, speed_
     service = np.r_[0.0, 2 * seg["length_km"].to_numpy()]
     Ds = D + service[None, :]
     work = service  # km of ploughing per node, used as 'demand' against the shift length
-    routes, info = solve_cvrp(Ds, work, capacity=shift_km, n_vehicles=n_trucks, max_route=shift_km, time_limit_s=8)
+    routes, info = solve_cvrp(Ds, work, capacity=shift_km, n_vehicles=n_trucks, max_route=shift_km, time_limit_s=main_limit_s)
     base = _sector_baseline(seg, Ds, n_trucks)
 
     # Priority plan: A roads first (own VRP), then the rest (second VRP), truck k does both in order.
@@ -61,7 +120,7 @@ def run(n_segments: int = 45, n_trucks: int = 5, shift_km: float = 260.0, speed_
     a_nodes = np.flatnonzero(is_a); rest_nodes = np.flatnonzero(~is_a)[1:]
     def sub_vrp(nodes, cap):
         idx = np.r_[0, nodes]
-        rs, _ = solve_cvrp(Ds[np.ix_(idx, idx)], work[idx], capacity=cap, n_vehicles=n_trucks, max_route=cap, time_limit_s=5)
+        rs, _ = solve_cvrp(Ds[np.ix_(idx, idx)], work[idx], capacity=cap, n_vehicles=n_trucks, max_route=cap, time_limit_s=sub_limit_s)
         return [[int(idx[j]) for j in r] for r in rs]
     ra = sub_vrp(a_nodes, shift_km * 0.40)
     rr = sub_vrp(rest_nodes, shift_km * 0.60)
@@ -101,8 +160,9 @@ def run(n_segments: int = 45, n_trucks: int = 5, shift_km: float = 260.0, speed_
               "total_km_priority_plan": tp, "hours_to_clear_A_roads_priority_plan": ap,
               "longest_shift_km_priority_plan": mp, "segments_unserved_priority_plan": float(prio_unserved),
               "segments_unserved": float(len(info["unserved"]))},
-        data_source="synthetic road segments around Molde (NVDB and OSM road graph are the hooks)",
-        assumptions=["Straight-line km x 1.3 detour; real run uses the road graph (offsim roads layer / NVDB)",
+        data_source=input_label(inputs), data_inputs=inputs,
+        assumptions=[geo_note,
+                     "Straight-line km x 1.3 detour; real run uses the road graph (offsim roads layer / NVDB)",
                      f"{n_trucks} trucks, {shift_km} km shift, {speed_kmh} km/h ploughing",
                      "Min-km plan ignores priority and can clear A roads later than today; the priority plan "
                      "(A roads VRP first, then the rest) is the trade-off to discuss: km vs time-to-A"],
