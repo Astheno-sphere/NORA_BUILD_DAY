@@ -64,8 +64,8 @@ def temperature(station: str = "oslo_blindern", start: str = "2026-11-01", days:
             df = pd.DataFrame(rows, columns=["time", "air_temperature"])
             df["time"] = pd.to_datetime(df["time"], utc=True).dt.tz_convert("Europe/Oslo")
             return df.drop_duplicates("time"), src
-        if src not in ("none", "synthetic") and not data:
-            print(f"temperature: Frost returned no data (src={src}); check FROST_CLIENT_ID/SECRET values")
+        if not (data and data.get("data")):
+            print(f"temperature: Frost no usable data (src={src}, keys={list(data)[:5] if isinstance(data, dict) else type(data).__name__})")
     return syn.temperature(start, 24 * days), "synthetic"
 
 
