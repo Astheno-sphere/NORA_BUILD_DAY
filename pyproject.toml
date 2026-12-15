@@ -20,6 +20,7 @@ dependencies = [
   "pyyaml>=6",
   "pandera>=0.20",   # scipy.optimize.milp / linprog run the HiGHS solver: no extra install
   "pyarrow>=14",     # timestamped Parquet snapshots at the data contract boundary
+  "shapely>=2.0",    # buffer OSM bay centerlines for the fjord sea mask
 ]
 
 [project.optional-dependencies]
@@ -30,8 +31,9 @@ energy = ["pvlib>=0.11"]
 geo = ["geopandas>=0.14", "osmnx>=1.9"]
 grid = ["pandapower>=2.14"]
 mcp = ["mcp>=1.2"]
+pbf = ["osmium>=3.6"]
 dev = ["pytest>=8"]
-all = ["nbd[ml,energy,routing,mcp,dev]"]
+all = ["nbd[ml,energy,routing,mcp,dev,pbf]"]
 
 [project.scripts]
 nbd = "nbd.cli:main"
