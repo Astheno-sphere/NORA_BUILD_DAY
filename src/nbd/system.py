@@ -330,6 +330,15 @@ def catalog() -> list[dict[str, Any]]:
         _tool("problem_contracts", "Problem contracts", "L1", "Data",
               "Nine YAML contracts that define the decision, decider, options, scenarios and KPIs per workflow.",
               "problems/*.yaml", note=f"{len(SOLUTIONS)} contracts"),
+        _tool("data_contracts", "Connector data contracts", "L1", "Data",
+              "Pandera contracts for every connector output; a changed API fails loudly at the boundary.",
+              "contracts.validate_and_store", note="Fail-loud boundary"),
+        _tool("timestamped_cache", "Timestamped Parquet cache", "L1", "Data",
+              "Validated connector frames land in timestamped Parquet snapshots with a manifest of source and time.",
+              "contracts.load_latest_frame", note="Parquet + manifest"),
+        _tool("drift_alerts", "Schema drift alerts", "L1", "Data",
+              "Compare each validated frame with the last accepted schema; record added columns, removed columns and dtype changes.",
+              "contracts.drift_events", note="Drift event log"),
     ]
 
     # L2 - predict
@@ -394,6 +403,9 @@ def catalog() -> list[dict[str, Any]]:
         _tool("break_even_surface", "Break-even surface", "L4", "Evaluation",
               "Look up a precomputed grid offline and refuse a surface whose outcome never changes.",
               "engines.verdict.sweep_lookup", note="G6 straddle"),
+        _tool("workflow_backtest", "Last-winter backtests", "L4", "Evaluation",
+              "Backtest every workflow on a seeded last-winter benchmark; publish regret and calibration next to the demo.",
+              "backtest.backtest_all", note="Synthetic method check"),
     ]
 
     # L5 - gates and decision products
@@ -413,6 +425,12 @@ def catalog() -> list[dict[str, Any]]:
         _tool("followup", "48-hour follow-up", "L5", "Deliverable",
               "Draft the follow-up from sourced parameters and report entries only.",
               "decision.followup"),
+        _tool("eval_gate", "CI eval gate", "L5", "Gate",
+              "Run the last-winter backtests and refuse a workflow whose regret or calibration leaves its allowed band.",
+              "evals.backtest.run_gate", note="CI gate"),
+        _tool("decision_ledger", "Decision ledger", "L5", "Gate",
+              "Store a gated choice, owner, review date and real outcome; compute measured regret when the review date closes.",
+              "decisions.record_decision", note="Review date + measured regret"),
     ]
 
     # L6 - workflows and interfaces
