@@ -53,6 +53,25 @@ v2.2 Vegvesen traffic volumes (2026-12-15)
 - [x] `tests/test_data_wiring.py`: 540+570 cached join and 540-missing synthetic fallback tests added; test suite now 60 tests
 - [x] Docs updated: `README.md`, `docs/SYSTEM.md`, `docs/LEDGER.md`
 
+v2.3 roadmap and MCP run gateway (2026-12-15)
+- [x] `docs/ROADMAP.md`: diagnosis, five loops, per-company live feeds, ordered Freebuff task list, success criteria, parking lot
+- [x] MCP gateway: `run_workflow`, `get_run`, `list_runs`, `compare_runs`, `explain_kpi` return `run_id` + provenance;
+      refused runs return no KPI numbers; compare is limited to two gated runs of the same workflow;
+      `solve_<name>` now calls the gated `system.run_workflow`; MCP tools 25 -> 30
+- [x] `workflow.json` KPI rows carry `run_id`; run summaries carry `data_source`, `data_inputs`, `refused`
+- [x] `tests/test_system.py`: cited MCP run test and uncited/refused number test; suite 60 -> 62 tests
+- [x] Docs updated: `README.md`, `docs/SYSTEM.md`, `docs/LEDGER.md`, `docs/TOOLS.md`, `ARCHITECTURE.md`,
+      `docs/HOW-IT-WORKS.md`, `docs/architecture-candidate.json`
+- [ ] Generated architecture assets (`docs/architecture.html`, `assets/arch-dark.svg`, `assets/arch-light.svg`)
+      still show 25 tools; regenerate with Archify after the event
+- [x] Reviewed commit `042ea26` (NVDB 540/570 join): join key, labels, median fill, synthetic fallback and tests are sound;
+      CI on `042ea26` is 6/6 success on Python 3.11, 3.12, 3.13
+- [x] Offline rehearsal 2026-12-15: 62 tests pass; `NBD_OFFLINE=1 nbd demo all` exits 0;
+      `NBD_OFFLINE=1 nbd workflow all` runs all 9 workflows with 7/7 gates (6 mixed, 3 synthetic on workspace cache)
+- [ ] Hourly traffic: parked. `traffic_hourly` connector exists, but it has no synthetic fallback, no workflow join
+      and no fallback test. Add after the event.
+- [ ] OSM road graph: parked for pilot tier.
+
 ## Not yet verified
 - [ ] Frost live and BarentsWatch AIS live: secrets not set here; both were tested through seeded cache files.
 - [ ] Entur and Brreg connectors are live but no workflow uses them yet (no matching input need).
@@ -61,9 +80,12 @@ v2.2 Vegvesen traffic volumes (2026-12-15)
 - [ ] Glitre, Statsbygg, Siemens, Grieg facts blocks are empty: fill with sourced facts.
 
 ## Next
-- [ ] Merge PR, run fetch-data once, then `nbd pull-data` here and rerun workflows on the pulled cache
-- [ ] Vegvesen: real road graph (offsim roads layer)
+- [ ] PR #36: merge after CI is green and the PR description is refreshed; then run fetch-data once,
+      `nbd pull-data` here and rerun workflows on the pulled cache
+- [ ] Pilot tier (see `docs/ROADMAP.md`): set Frost and BarentsWatch AIS keys, add data contracts and drift alerts,
+      add last-winter backtests with regret and calibration, start one company pilot
+- [ ] Vegvesen: real road graph (offsim roads layer); hourly traffic after fallback and label tests
 - [ ] Grieg offshore: NORA3 Hs at real installations via fetch-data; fuel curve from AIS speeds
 - [ ] Glitre choices: real KILE rates and SINTEF reinforcement cost ranges
 - [ ] One-page PDF per company (logo palette), printed for the tables
-- [ ] Rehearse `NBD_OFFLINE=1 nbd demo all` the night before
+- [ ] Production tier only when a company pays: database, queue, auth, audit, observability, HTTP MCP

@@ -86,7 +86,7 @@ One company, one decision, one dataset, one sign-off.
 - 48-hour half-page offer. Scorecard at 4 to 6 weeks.
 - Measure saved hours, cost or risk. Name one owner.
 - Done when: one company signs, and a second company onboards with only a new
-  adapter and no engine code.
+  adapter and no new engine code.
 
 ## Per-company live feeds
 
@@ -193,4 +193,4 @@ it now is architecture cosplay.
   fallback, no workflow join and no fallback test yet.
 - Production infrastructure: only when a company pays.
 - New MCP servers: never. One gateway.
-- New tools before data and evals: no. Close the loops first.
+- New tools before live data and evals: no. Close the loops first.

@@ -4,7 +4,7 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/arch-dark.svg"><img alt="Decision engine architecture" src="assets/arch-light.svg"></picture>
 
-*Interactive version: [docs/architecture.html](docs/architecture.html) · System map: [docs/SYSTEM.md](docs/SYSTEM.md) · How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) · Reality ledger: [docs/LEDGER.md](docs/LEDGER.md) · Tool map: [docs/TOOLS.md](docs/TOOLS.md)*
+*Interactive version: [docs/architecture.html](docs/architecture.html) · System map: [docs/SYSTEM.md](docs/SYSTEM.md) · How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) · Reality ledger: [docs/LEDGER.md](docs/LEDGER.md) · Tool map: [docs/TOOLS.md](docs/TOOLS.md) · Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md)*
 
 
 [![ci](https://github.com/Astheno-sphere/NORA_BUILD_DAY/actions/workflows/ci.yml/badge.svg)](https://github.com/Astheno-sphere/NORA_BUILD_DAY/actions/workflows/ci.yml)
@@ -80,10 +80,15 @@ Claude Desktop `claude_desktop_config.json`:
 
 Claude Code: `claude mcp add nora-build-day -- /ABSOLUTE/PATH/NORA_BUILD_DAY/.venv/bin/nbd-mcp`
 
-25 tools: data (`get_spot_prices`, `get_temperature`, `get_pv_production`, `get_road_objects`,
+30 tools: data (`get_spot_prices`, `get_temperature`, `get_pv_production`, `get_road_objects`,
 `get_traffic_points`, `get_company_registry`, `get_ais_positions`, `get_departures`), company database
 (`list_companies`, `company_profile`), solvers (`optimise_battery`, `optimise_portfolio`, `optimise_speeds`,
-`plan_routes`, `weather_windows`) and one `solve_<name>` per demo.
+`plan_routes`, `weather_windows`), gated run tools (`run_workflow`, `get_run`, `list_runs`, `compare_runs`,
+`explain_kpi`) and one `solve_<name>` per demo. The `solve_<name>` tools and `run_workflow` use the same
+gated runner. Every run number carries `run_id` and provenance. A refused run returns no KPI numbers.
+
+There is one MCP gateway, not many servers. Every agent answer cites the run:
+`explain_kpi(run_id, kpi)` returns the value, unit, source, gates and input labels for one number.
 
 ## What data each workflow uses
 
@@ -174,7 +179,7 @@ subtools, licences and where it runs: [docs/TOOLS.md](docs/TOOLS.md).
 G3 closed-loop · G4 provenance · G5 offline · G6 straddle
 
 **L6 Deliver (offline at the table)** →
-![MCP](https://img.shields.io/badge/MCP-25_tools-000000?style=flat)
+![MCP](https://img.shields.io/badge/MCP-30_tools-000000?style=flat)
 ![CLI](https://img.shields.io/badge/CLI-nbd-24242A?style=flat)
 ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-fetch%2FCI-2088FF?logo=githubactions&logoColor=white)
 ![pytest](https://img.shields.io/badge/pytest-gates-0A9EDC?logo=pytest&logoColor=white)
@@ -210,7 +215,7 @@ Card, one-file brief <2 s, 48 h follow-up). Three machines: GitHub Actions
 is the network arm (fetch-data, live-check, CI), the laptop is the offline
 venue machine (`NBD_OFFLINE=1`, precomputed break-even surfaces, <60 s per
 demo), the VM builds and verifies (CI is the executor). MCP (`nbd-mcp`,
-25 tools) and CLI (`nbd`) drive the same engine. A control plane (`system.py`,
+30 tools) and CLI (`nbd`) drive the same engine. A control plane (`system.py`,
 `web.py`, `nbd serve`) sits above L6 and exposes the same engine in a browser;
 it adds no solver or data source. Rust kernels (PyO3) are planned accelerators
 behind the same contracts, after profiling.
