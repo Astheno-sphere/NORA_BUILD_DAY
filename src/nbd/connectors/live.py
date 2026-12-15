@@ -246,7 +246,8 @@ def barentswatch_ais(bbox: tuple[float, float, float, float] | None = None) -> t
                 path.write_text(json.dumps(payload, default=str), encoding="utf-8")
             df = ais.filter_ais(df_all, bbox=bbox) if bbox else df_all
             return df, "live"
-        except Exception:
+        except Exception as e:
+            print(f"barentswatch_ais: live fetch failed ({type(e).__name__}: {e}); falling back")
             cached = _ais_cache_read(bbox)
             if cached is not None:
                 return cached, "cache"
