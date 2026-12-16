@@ -1,5 +1,7 @@
 id: fusen-install-01
 company: fusen
+description: "Cut installation waste and handling load with a measure portfolio, an 11-code movement taxonomy and a quality-gated team gain-share."
+capabilities: [waste measurement, movement taxonomy, rater reliability, sensor checks, portfolio choice, gain-share guardrail]
 decision: "Which waste, motion and knowledge measures cut installation waste without gaming quality"
 decider: "produksjonsleder"
 baseline: {name: current install practice, source: ask, status: assumption}
