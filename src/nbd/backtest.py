@@ -31,6 +31,7 @@ from .engines.optimise import battery_dispatch, knapsack_select, speed_plan
 from .engines.regret import Loop, conformal_band, execute_dispatch, ladder
 from .engines.routing import distance_matrix, route_length, solve_cvrp
 from .engines.weather import synthetic_hs
+from .solutions import fusen_install as fi_sol
 from .solutions import glitre_choices as gc_sol
 from .solutions import grieg_offshore as go_sol
 from .solutions import vegvesen_winter as vw_sol
@@ -119,6 +120,35 @@ def backtest_fusen() -> dict[str, Any]:
         max(0.0, chosen - oracle), "oracle", calibration,
         ["PV, load and price are seeded synthetic winter series.",
          "Day-ahead prices are treated as known; PV and load use a 10-scenario prior-winter ensemble."],
+    )
+
+
+def backtest_fusen_install() -> dict[str, Any]:
+    sites, waste = fi_sol._portfolio(6, seed=41)
+    measures = fi_sol._measure_table(sites, waste)
+    baseline = float(waste["nok"].sum())
+    rng = np.random.default_rng(141)
+    measures["realised_saving_nok"] = measures["saving_nok"] * rng.uniform(0.85, 1.15, len(measures))
+    cost = measures["cost_nok"].to_numpy(float)
+    budget = 25000.0
+    pick = knapsack_select(measures["saving_nok"].to_numpy(float), cost, budget)
+    oracle_pick = knapsack_select(measures["realised_saving_nok"].to_numpy(float), cost, budget)
+    chosen_saving = float(measures.loc[pick, "realised_saving_nok"].sum())
+    oracle_saving = float(measures.loc[oracle_pick, "realised_saving_nok"].sum())
+    predicted = float(measures.loc[pick, "saving_nok"].sum())
+    chosen = baseline - chosen_saving
+    oracle = baseline - oracle_saving
+    ratio = chosen_saving / predicted if predicted > 0 else 0.0
+    calibration = _calibration(
+        "saving_ratio", ratio, 1.0, 0.20,
+        f"realised saving {chosen_saving:,.0f} NOK vs predicted {predicted:,.0f} NOK",
+    )
+    return _record(
+        "fusen_install", "knapsack on predicted installation savings, paid on perturbed savings",
+        "waste_after_nok", "NOK", "min", baseline, chosen, oracle, max(0.0, chosen - oracle),
+        "oracle", calibration,
+        ["Synthetic site waste streams and measure effect sizes; truth is predicted saving with seeded +/-15 % noise.",
+         "Regret is the extra waste cost against the hindsight measure portfolio on the same budget."],
     )
 
 
@@ -416,6 +446,7 @@ def backtest_grieg_offshore() -> dict[str, Any]:
 
 BACKTESTS: dict[str, Callable[[], dict[str, Any]]] = {
     "fusen": backtest_fusen,
+    "fusen_install": backtest_fusen_install,
     "glitre": backtest_glitre,
     "glitre_choices": backtest_glitre_choices,
     "vegvesen": backtest_vegvesen,

@@ -81,7 +81,7 @@ companies:
       - "Is the battery question asked before or after the PV sale?"
       - "Do you have production data from installed plants (inverter portals)?"
     data_sources: [pv_production, spot_prices, temperature]
-    solutions: [fusen]
+    solutions: [fusen, fusen_install]
 
   statsbygg:
     name: Statsbygg
@@ -116,7 +116,7 @@ companies:
       - text: "Siemens AS turnover approximately NOK 2.4bn with around 472 full-time employees; Oslo head office moved in Nov 2025 to Construction City, Ulven, plus 19 other locations across Norway (Annual Report 2025)"
         source: "http://assets.new.siemens.com/siemens/assets/api/uuid:d8a23ba6-7879-4335-b0c7-4c2bbac959a6/2025-Annual-Report-EN-spread_original.pdf"
       - text: "Siemens Group is headquartered in Munich, founded 1847; it develops digital twins and uses AI to simulate, optimise, monitor and secure electricity infrastructure, buildings and industry, on the open Siemens Xcelerator platform"
-        source: "http://assets.new.siemens.com/siemens/assets/api/uuid:d8a23ba6-7879-4c2bbac959a6/2025-Annual-Report-EN-spread_original.pdf"
+        source: "http://assets.new.siemens.com/siemens/assets/api/uuid:d8a23ba6-7879-4335-b0c7-4c2bbac959a6/2025-Annual-Report-EN-spread_original.pdf"
     hypotheses:
       - "Predictive maintenance and anomaly detection on industrial time series"
       - "Industrial copilots over manuals and work orders"
