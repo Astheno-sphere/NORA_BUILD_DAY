@@ -80,10 +80,11 @@ backtests publish regret and calibration next to the demo (`nbd backtest`,
 [docs/BACKTEST.md](docs/BACKTEST.md)), and the decision ledger stores a gated choice,
 owner, review date and measured outcome (`nbd decision list|record|outcome`).
 
-FUSen installation waste, movement and research pack:
-[docs/FUSEN-INSTALL.md](docs/FUSEN-INSTALL.md). `nbd workflow fusen_install` runs a
-synthetic method demo with waste streams, an 11-code movement taxonomy, rater
-reliability, a sensor check and a team gain-share rule with a quality guardrail.
+FUSen description page, metadata, capabilities and research pack:
+[docs/FUSEN-INSTALL.md](docs/FUSEN-INSTALL.md). FUSen has two workflows:
+`nbd workflow fusen` for battery size and dispatch next to PV, and
+`nbd workflow fusen_install` for installation waste, an 11-code movement taxonomy,
+rater reliability, a sensor check and a team gain-share rule with a quality guardrail.
 
 Full wiring map, gate definitions and HTTP API: [docs/SYSTEM.md](docs/SYSTEM.md).
 
@@ -97,7 +98,7 @@ nbd osm slice              # graph, A* route, transient state, SVG plates -> out
 ```
 
 It builds a 7,530-edge graph, routes Molde centre to the Furneset ferry terminal over
-road edges and the OSM ferry way, writes 30 s state rows and paints two deterministic
+road edges and the OSM ferry way, writes 30 s state rows and renders two deterministic
 plates with ODbL attribution. It is a scenario estimate on real OSM geometry, not
 company evidence. Plan, provenance and open gaps: [docs/OSM-TWIN.md](docs/OSM-TWIN.md).
 
@@ -153,7 +154,7 @@ company result; every output carries per-input labels and `data_source`.
 ## Borrowed from offshore_simulations
 
 `src/nbd/vendor/offsim/`: PSV wave-height bands (Gribkovskaia 2022), BarentsWatch AIS client, Entur client,
-AIS processing. Pure A* patterns: Monte Carlo with common random numbers, OR-Tools routing, live probes,
+AIS processing. Plus the patterns: Monte Carlo with common random numbers, OR-Tools routing, live probes,
 and GitHub Actions as the network arm. Re-sync with `tools/sync_offsim.sh`.
 
 ## GitHub layer
