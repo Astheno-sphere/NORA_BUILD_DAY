@@ -42,7 +42,7 @@ def run(lat: float = 59.91, lon: float = 10.75, kwp: float = 400.0, cap_kwh: flo
                    "260 kW base with a 16 C constant temperature assumption"),
     ]
     return Result(
-        company="FUSen",
+        company="Solenergi FUSen",
         problem="Size and dispatch a battery next to rooftop PV so the business case closes",
         approach=["Baseline: PV only, no battery (what the customer has today)",
                   "Forecast layer: PV from PVGIS / weather, load from meter history (see Glitre module)",

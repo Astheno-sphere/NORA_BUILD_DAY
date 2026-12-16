@@ -67,6 +67,18 @@ companies:
     search_name: "SOLENERGI FUSEN"
     sector: Commercial rooftop solar and battery
     priority: 3
+    description: "Commercial rooftop solar and battery installer. Two decision workflows: battery sizing next to PV, and installation waste and handling with workers in the design."
+    status: "Method demos. Battery sizing uses live or cached PVGIS and spot prices with synthetic building load. Installation waste and movement use synthetic inputs only."
+    capabilities:
+      - "Battery size and dispatch next to rooftop PV with arbitrage, peak shaving and a size sweep"
+      - "Installation waste by site, stream and cause, in kg, NOK and kg per kWp"
+      - "11-code hand movement taxonomy with motion waste share, handling dose and hand travel"
+      - "Measurement quality: two-rater kappa and ICC, plus sensor agreement checks"
+      - "Measure portfolio under budget with a quality guardrail and team gain-share"
+      - "Research-grade pilot design with worker co-design, knowledge capture, ethics and analysis plan"
+    pilot:
+      battery: "3 customer sites, 2 weeks of 15-min AMS data and tariff sheet -> sizing curve (kWh vs NPV)"
+      installation: "1 site, 2 crews, 2 to 4 weeks: time study, waste weigh-in, 20 coded cycles per task, 10 interviews and two coders on 20 % of video"
     facts:
       - text: "Delivers grid-connected solar for commercial buildings in Norway, founded 2012"
         source: "https://village.ai/company/fusen"
@@ -75,10 +87,16 @@ companies:
     orgnr: "999009123"
     hypotheses:
       - "Battery sizing next to PV: peak tariff plus arbitrage"
+      - "Installation waste from packaging, offcuts, breakage and rework"
+      - "Hand movements, waiting and search on site"
+      - "Worker knowledge, debrief loops and team gain-share with a quality gate"
       - "Yield forecasting and fault detection across the installed fleet"
       - "Roof screening from aerial imagery and building data"
     to_ask:
       - "Is the battery question asked before or after the PV sale?"
+      - "What tariff do your customers pay, and do you have 15-min AMS data?"
+      - "How do you record installation waste kg, cost and cause today?"
+      - "Can crews share work orders, BOM and short video samples for a 2 to 4 week pilot?"
       - "Do you have production data from installed plants (inverter portals)?"
     data_sources: [pv_production, spot_prices, temperature]
     solutions: [fusen, fusen_install]
