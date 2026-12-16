@@ -258,7 +258,7 @@ Artifact paths are checked to stay inside `out/system/<run_id>/`.
 | `src/nbd/backtest.py` | Last-winter backtests for all ten workflows, regret and calibration records, report writer |
 | `src/nbd/engines/motion.py` | Movement codebook, motion waste share, handling dose, rater reliability, sensor agreement |
 | `src/nbd/solutions/fusen_install.py` | FUSen installation waste, motion and research pack workflow |
-| `docs/FUSEN-INSTALL.md` | Installation waste parameters, three measurement tiers, metrics, incentives, ethics and study protocol |
+| `docs/FUSEN-INSTALL.md` | FUSen metadata, capabilities, battery and installation workflow descriptions, measurements, incentives, ethics and study protocol |
 | `tests/test_fusen_install.py` | Motion metrics, reliability, gain-share guardrail and workflow gates |
 | `src/nbd/backtest_gate.py` | CI eval gate thresholds and pass/fail checks |
 | `src/nbd/decisions.py` | Decision ledger: gated choice, owner, review date, outcome and measured regret |

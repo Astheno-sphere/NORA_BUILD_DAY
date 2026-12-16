@@ -10,11 +10,11 @@ v1 (2026-12-03, branch build/v1)
 - [x] Borrowed from offshore_simulations@0ef8c0d: PSV bands, BarentsWatch, Entur, AIS (src/nbd/vendor/offsim)
 - [x] Engines: ensemble (Monte Carlo, common random numbers, paired bootstrap CI), routing (OR-Tools CVRP
       + NN/2-opt fallback), weather (synthetic Hs, weather windows, wait-for-window)
-- [x] Solutions: glitre_choices, vegvesen_winter (min-km and priority-first plans), vegvesen_offshore (park)
+- [x] Solutions: glitre_choices, vegvesen_winter (min-km and priority-first plans), grieg_offshore
 - [x] Company database `src/nbd/data/companies.yaml` (facts with sources, hypotheses, questions) + Brønnøysund
       enrich into companies_registry.json; `nbd companies`
 - [x] Connectors: brreg_lookup, barentswatch_ais, entur_departures; probes for 8 sources; `nbd probe`
-- [x] MCP: 25 tools. CLI: demo, companies, probe, sources, pull-data
+- [x] MCP: 25 tools. CLI: demo, companies, probe, prefetch, sources, pull-data
 - [x] GitHub: ci, fetch-data (release data-latest), live-check, dependabot, CODEOWNERS, templates, CLAUDE.md, AGENTS.md
 - [x] Logo: assets/logo.svg/png, assets/mark.svg/png
 - [x] 17 tests passing
@@ -23,7 +23,7 @@ v2 control plane (2026-12-15)
 - [x] `system.py`: 48-tool catalog across L0-L6, architecture edges, gated workflow runner, snapshot and run history
 - [x] `web.py` + `webui/`: `nbd serve` console with architecture, tool catalog, workflow runs, sensitivity surfaces, artifacts and live probes
 - [x] CLI: `nbd system`, `nbd workflow [names] [--json]`, `nbd serve`
-- [x] 9/9 workflows pass G0-G6 and write `out/system/<run_id>/` (report, brief, card, source CSV/JSON, workflow JSON)
+- [x] 9/9 workflows pass G0-G6 and write `out/system/<run_id>/` (report, brief, card, result CSV/JSON, workflow JSON)
 - [x] `tests/test_system.py`: catalog, gated artifacts, unknown-demo refusal, HTTP API + artifact serving; 54 tests total
 - [x] Live probe 2026-12-15: prices, PVGIS, NVDB, Trafikkdata, Brreg OK; Frost, Entur, BarentsWatch skipped (optional keys unset)
 - [x] `docs/SYSTEM.md`: connections, gate rules, sensitivity grids, HTTP API, file map
@@ -48,7 +48,7 @@ v2.2 Vegvesen traffic volumes (2026-12-15)
       `Delstrekning`, `Fra meter`, `Til meter`, `Lengde`, `Kortform`); type 540 fallback returns shaped `synthetic.traffic_volumes()`
 - [x] `vegvesen` joins NVDB 540 traffic volumes to NVDB 570 accident cells by road number, stretch and metre interval;
       `traffic_volume` is a separate input labelled live/cache/synthetic; unmatched 540 cells fill with matched median;
-      coverage reports in the note; missing/unmatched 540 falls back to seeded synthetic AADT
+      missing/unmatched 540 falls back to seeded synthetic AADT
 - [x] `nbd prefetch` warms the Molde 540 extract; `p_nvdb` probes types 570 and 540
 - [x] `tests/test_data_wiring.py`: 540+570 cached join and 540-missing synthetic fallback tests added; test suite now 60 tests
 - [x] Docs updated: `README.md`, `docs/SYSTEM.md`, `docs/LEDGER.md`
@@ -56,7 +56,8 @@ v2.2 Vegvesen traffic volumes (2026-12-15)
 v2.3 roadmap and MCP run gateway (2026-12-15)
 - [x] `docs/ROADMAP.md`: diagnosis, five loops, per-company live feeds, ordered Freebuff task list, success criteria, parking lot
 - [x] MCP gateway: `run_workflow`, `get_run`, `list_runs`, `compare_runs`, `explain_kpi` return `run_id` + provenance;
-      refused runs return no KPI numbers; compare is limited to two gated runs of the same workflow; `solve_<name>` now calls the gated `system.run_workflow`; MCP tools 25 -> 30
+      refused runs return no KPI numbers; compare is limited to two gated runs of the same workflow;
+      `solve_<name>` now calls the gated `system.run_workflow`; MCP tools 25 -> 30
 - [x] `workflow.json` KPI rows carry `run_id`; run summaries carry `data_source`, `data_inputs`, `refused`
 - [x] `tests/test_system.py`: cited MCP run test and uncited/refused number test; suite 60 -> 62 tests
 - [x] Docs updated: `README.md`, `docs/SYSTEM.md`, `docs/LEDGER.md`, `docs/TOOLS.md`, `ARCHITECTURE.md`,
@@ -79,7 +80,7 @@ v2.4 data, eval and decision loops (2026-12-15, branch build/loops)
 - [x] `backtest.py`: last-winter benchmark (2025-12-01, seeded synthetic) for all 9 workflows; publishes
       baseline, chosen, oracle, regret with reference and calibration per workflow; `docs/BACKTEST.md`
 - [x] `backtest_gate.py` + `src/nbd/data/backtest_gold.json`: CI eval gate thresholds; `.venv/bin/python -m evals.backtest`
-      and `nbd backtest` write `out/evals/backtest.json`, `out/evals/backtest.md` and one file per workflow; CI runs the gate
+      and `nbd backtest` write `out/evals/backtest.json`, `backtest.md` and one file per workflow; CI runs the gate
 - [x] `decisions.py`: decision ledger stores gated run, choice, owner, review date, expected KPI, real outcome
       and measured regret (counterfactual or plan forecast); `nbd decision list|record|outcome` CLI
 - [x] Tests: `tests/test_contracts.py`, `tests/test_backtest.py`, `tests/test_decisions.py`; suite 62 -> 72 tests
@@ -121,7 +122,7 @@ v2.5 open cases (2026-12-15, branch build/open-cases)
 - [ ] OSM twin: PBF ingest with graph hash check, Entur ferry timetable join, real water mask, trial
       `vegvesen_winter` integration without changing gates; see `docs/OSM-TWIN.md`
 - [ ] Grieg offshore: NORA3 Hs at real installations via fetch-data; fuel curve from AIS speeds
-- [ ] Glitre choices: real KILE rates and SINTEF reinforcement costs
+- [ ] Glitre choices: real KILE rates and SINTEF reinforcement cost ranges
 - [ ] One-page PDF per company (logo palette), printed for the tables
 - [ ] Production tier only when a company pays: database, queue, auth, audit, observability, HTTP MCP
 
@@ -141,15 +142,31 @@ v2.8 FUSen installation waste, motion and research pack (2026-12-16, branch buil
 - [x] Checks: 106 tests pass offline (including 4 salting baseline tests from main); `NBD_OFFLINE=1 nbd demo all` exits 0; `nbd workflow all` passes 10/10 with 7/7 gates; backtest gate passes (fusen_install regret 3315.9 NOK, saving ratio 0.930)
 - [x] Docs updated: README, SYSTEM, LEDGER, ROADMAP, BACKTEST, STATE
 
+v2.9 FUSen presentation metadata (2026-12-16, branch build/fusen-install)
+- [x] `docs/FUSEN-INSTALL.md`: metadata table, capability table, both FUSen workflow descriptions, table demo commands
+- [x] `companies.yaml` FUSen profile: description, status, capabilities, pilot, updated hypotheses and questions
+- [x] `system.py` + FUSen contracts: descriptions, capability tags, corrected battery KPIs/options, short label `FUSen battery`
+- [x] Console: demo cards show workflow description; preview shows description and capability chips
+- [x] `docs/PLAYBOOK.md`, `README.md`, `docs/SYSTEM.md`: FUSen table links and questions cover both workflows
+- [x] Focused checks: 33 tests pass; `nbd workflow fusen fusen_install` passes 7/7 gates each; `nbd companies fusen` exposes metadata
+- [x] GitHub upload complete on `build/fusen-install` after GitHub write access returned
+- [ ] Open PR to `main` and wait for CI green
+
 v2.5 keyless connectors (2026-12-15, working tree, not yet pushed)
 - [x] SSB PxWeb 07459 population, Kartverket/Geonorge stedsnavn + adresser, and MET
-      Norway Locationforecast wired keyless: live -> cache -> synthetic labels, Pandera contracts, Parquet snapshots, probes (`ssb`, `kartverket`, `met_locationforecast`); verified live 2026-12-15 (Molde population 33291, place/address hits, 86 forecast steps)
-- [x] `tests/test_keyless_connectors.py`: contract shape, violation, offline synthetic labels, cache errors, probe registration; no live network in tests
+      Norway Locationforecast wired keyless: live -> cache -> synthetic labels,
+      Pandera contracts, Parquet snapshots, probes (`ssb`, `kartverket`,
+      `met_locationforecast`); verified live 2026-12-15 (Molde population 33291,
+      place/address hits, 86 forecast steps)
+- [x] `tests/test_keyless_connectors.py`: contract shapes, violation, offline
+      synthetic labelling, cached-payload parsing, probe registration; no live
+      network in tests
 - [ ] Push/PR for v2.5 after review; wire into workflows only where an input
       need exists (population/place/forecast are reference inputs today)
 
 v2.6 OSM twin slice S1 (2026-12-15, branch build/osm-twin)
-- [x] `docs/OSM-TWIN.md`: Molde slice results, data contract, validation gates, offline open gaps
+- [x] `docs/OSM-TWIN.md`: Molde slice results, data contract, validation gates, ordered open gaps
+      (PBF ingest, NVDB snap policy, Entur timetable, graph semantics, water mask, workflow integration)
 - [x] Real Overpass extract cached from `overpass.openstreetmap.fr`: OSM snapshot `2026-12-15T15:13:23Z`,
       bbox `[6.93, 62.61, 7.38, 62.82]`, raw SHA256 `2038d413...`, 10.9 MB
 - [x] `src/nbd/osm/`: `extract.py` (split graph, source labels, water/coast/places), `graph.py` (A*,
@@ -161,11 +178,8 @@ v2.6 OSM twin slice S1 (2026-12-15, branch build/osm-twin)
 - [x] Plates: `out/osm/molde/route_plate.svg` and `out/osm/molde/transient_plate.svg` with local
       PNG previews in `out/osm/molde/` (not committed); palette, ODbL attribution, assumptions and hash visible
 - [x] `tests/test_osm_twin.py`: 11 OSM tests for extraction, graph hash, Parquet round trip,
-      oneway/closure, winter factor, priority on a closed route, renderer determinism and attribution,
+      oneway/closure, winter factor, transient wait phase, renderer determinism and attribution,
       endpoint snap helper, and end-to-end fixture slice
-- [x] Checks: OSM tests pass; replay produces identical graph, state and SVG bytes
-- [ ] Open: PBF ingest (naive pyosmium over 247 MB Vestlandet PBF exceeded 180 s), route p95 on county
-      graph, JSON, and end-to-end fixture slice
 - [x] Checks: OSM tests pass; replay produces identical graph, state and SVG bytes
 - [ ] Open: PBF ingest (naive pyosmium over 247 MB Vestlandet PBF exceeded 180 s), route p95 on county
       graph, real water mask, Entur ferry timetable, NVDB reference join, workflow integration
