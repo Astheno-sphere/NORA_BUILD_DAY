@@ -11,13 +11,13 @@ def test_backtest_gate_passes_and_publishes_report(tmp_path, monkeypatch):
 
     result = run_gate(write=True)
     assert result["passed"], result["errors"]
-    assert result["workflows"] == 9
+    assert result["workflows"] == 10
     assert result["data_source"] == "synthetic"
     report = tmp_path / "evals" / "backtest.json"
     assert report.is_file()
     assert (tmp_path / "evals" / "backtest.md").is_file()
     payload = json.loads(report.read_text(encoding="utf-8"))
-    assert len(payload["workflows"]) == 9
+    assert len(payload["workflows"]) == 10
     for name, rec in payload["workflows"].items():
         assert rec["data_source"] == "synthetic"
         assert "synthetic" in rec["data_note"].lower()

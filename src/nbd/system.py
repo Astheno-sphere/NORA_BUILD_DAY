@@ -36,7 +36,7 @@ from .provenance import input_label, overall_level, parse_data_source, real_inpu
 from .report import GATES, Refused, Report, brief_html
 from .solutions import SOLUTIONS
 
-MCP_TOOL_COUNT = 30
+MCP_TOOL_COUNT = 31
 
 LAYERS = (
     {"id": "L0", "key": "sources", "name": "Sources", "verb": "Fetch",
@@ -53,13 +53,13 @@ LAYERS = (
      "description": "Monte Carlo with common random numbers, wave-height years and weather windows."},
     {"id": "L4", "key": "optimise", "name": "Optimise", "verb": "Solve",
      "tagline": "HiGHS + OR-Tools",
-     "description": "LP and MILP dispatch, routing, regret ladders, split-half verdicts and break-even surfaces."},
+     "description": "LP and MILP dispatch, routing, regret ladders, split-half verdicts, movement metrics and break-even surfaces."},
     {"id": "L5", "key": "gates", "name": "Gates", "verb": "Verify",
      "tagline": "Report or refuse",
      "description": "G0 card, G1 baseline, G2 feasibility, G3 evaluation, G4 provenance, G5 offline and G6 straddle."},
     {"id": "L6", "key": "deliver", "name": "Deliver", "verb": "Decide",
      "tagline": "Brief, MCP, CLI, web",
-     "description": "Nine decision workflows behind one runner, an offline brief per run, a 30-tool MCP server, the CLI and this console."},
+     "description": "Ten decision workflows behind one runner, an offline brief per run, a 31-tool MCP server, the CLI and this console."},
 )
 
 EDGES = (
@@ -117,6 +117,8 @@ SOURCE_PROBE = {
 DEMO_META = {
     "fusen": {"company": "Solenergi FUSen", "short": "FUSen", "contract": "fusen-sizing-01",
               "verb": "CHOOSE", "objective": "maximise battery value next to rooftop PV", "direction": "max"},
+    "fusen_install": {"company": "Solenergi FUSen (installation)", "short": "FUSen install", "contract": "fusen-install-01",
+                     "verb": "SELECT", "objective": "cut installation waste and handling load without gaming quality", "direction": "max"},
     "glitre": {"company": "Glitre Nett", "short": "Glitre Nett", "contract": "glitre-forecast-01",
                "verb": "DISPATCH", "objective": "cut overload and regret on a constrained feeder", "direction": "min"},
     "glitre_choices": {"company": "Glitre Nett (choices)", "short": "Glitre choices", "contract": "glitre-flex-01",
@@ -142,6 +144,9 @@ SURFACES = {
     "fusen": {"param": "cap_kwh", "unit": "kWh", "values": [200.0, 400.0, 800.0],
               "kpi": "saving_nok_per_year_est", "kpi_unit": "NOK/yr",
               "label": "Battery size vs estimated annual saving"},
+    "fusen_install": {"param": "incentive_share", "unit": "share", "values": [0.0, 0.2, 0.4],
+                     "kpi": "net_benefit_nok", "kpi_unit": "NOK",
+                     "label": "Worker gain-share vs net benefit"},
     "glitre": {"param": "feeder_limit_kw", "unit": "kW", "values": [900.0, 1200.0, 1500.0],
                "kpi": "energy_over_limit_after_kwh", "kpi_unit": "kWh",
                "label": "Feeder limit vs energy still over limit"},
@@ -224,6 +229,24 @@ def _unit_for(key: str) -> str:
     k = key.lower()
     if k.endswith("_per_asset_month"):
         return "events / asset-month"
+    if k.endswith("_kg_per_kwp"):
+        return "kg/kWp"
+    if k.endswith("_kg"):
+        return "kg"
+    if k.endswith("_per_panel"):
+        if "handling_dose" in k:
+            return "kg-reps/panel"
+        return "m/panel" if "travel" in k else "per panel"
+    if k.endswith("_kappa"):
+        return "kappa"
+    if k.endswith("_icc"):
+        return "ICC"
+    if k.endswith("_corr"):
+        return "corr"
+    if k.endswith("_hours_saved"):
+        return "h"
+    if k.endswith("_codes"):
+        return "codes"
     if k == "saving_nok_per_year_est":
         return "NOK/yr"
     if k == "saving_mnok_per_year_optimised":
@@ -328,7 +351,7 @@ def catalog() -> list[dict[str, Any]]:
               "Pandera schema for timezone-aware hourly day-ahead prices.",
               "schemas.validate_spot_prices", note="Fail-loud boundary"),
         _tool("problem_contracts", "Problem contracts", "L1", "Data",
-              "Nine YAML contracts that define the decision, decider, options, scenarios and KPIs per workflow.",
+              "YAML contracts that define the decision, decider, options, scenarios and KPIs per workflow.",
               "problems/*.yaml", note=f"{len(SOLUTIONS)} contracts"),
         _tool("data_contracts", "Connector data contracts", "L1", "Data",
               "Pandera contracts for every connector output; a changed API fails loudly at the boundary.",
@@ -406,6 +429,9 @@ def catalog() -> list[dict[str, Any]]:
         _tool("workflow_backtest", "Last-winter backtests", "L4", "Evaluation",
               "Backtest every workflow on a seeded last-winter benchmark; publish regret and calibration next to the demo.",
               "backtest.backtest_all", note="Synthetic method check"),
+        _tool("motion_metrics", "Movement and waste metrics", "L4", "Evaluation",
+              "Movement codebook, motion waste share, handling dose, rater agreement (kappa, ICC) and sensor validation.",
+              "engines.motion", note="Diagnostic, not a pay metric"),
     ]
 
     # L5 - gates and decision products
@@ -449,7 +475,7 @@ def catalog() -> list[dict[str, Any]]:
               "Run demos, gated workflows, probes, data pulls and this console from one command line.",
               "nbd", note="Terminal"),
         _tool("nbd-mcp", "MCP server", "L6", "Interface",
-              "Thirty tools over stdio for Claude Desktop and Claude Code: sources, solvers, companies, gated workflow runs and citations.",
+              "Thirty-one tools over stdio for Claude Desktop and Claude Code: sources, solvers, companies, gated workflow runs and citations.",
               "nbd-mcp", status="connected" if mcp_ready else "needs_extra",
               note=f"{MCP_TOOL_COUNT} tools" if mcp_ready else "Install extra: mcp"),
         _tool("nbd-web", "Web control plane", "L6", "Interface",
