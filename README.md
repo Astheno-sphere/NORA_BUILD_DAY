@@ -9,13 +9,23 @@
 
 [![ci](https://github.com/Astheno-sphere/NORA_BUILD_DAY/actions/workflows/ci.yml/badge.svg)](https://github.com/Astheno-sphere/NORA_BUILD_DAY/actions/workflows/ci.yml)
 
-Toolkit for **Problem-Solving Day: AI Students Meet Companies** (NORA + Digital Norway,
-16 Dec 2026, Domus Bibliotheca, Oslo). Companies: Grieg, Siemens, FUSen, Statsbygg,
-Glitre Nett, Statens vegvesen.
+A **decision compiler** for Norwegian operations: problem statement in, defended
+decision out. Built for **Problem-Solving Day: AI Students Meet Companies** (NORA +
+Digital Norway, 16 Dec 2026, Domus Bibliotheca, Oslo) with Grieg, Siemens, Solenergi
+FUSen, Statsbygg, Glitre Nett and Statens vegvesen — and built to outlive the day.
 
-One working demo per company, each built in three layers: **baseline, then ML, then
-optimisation**. Real Norwegian data sources are wired in, an MCP server lets Claude drive
-everything, and the whole thing runs offline.
+Nine gated decision workflows, each in three layers: **baseline, then ML, then
+optimisation**. Live Norwegian data (NVDB, Frost, PVGIS, spot prices, BarentsWatch AIS,
+Entur, SSB, Kartverket, MET), per-input provenance labels (`live` / `cache` /
+`synthetic` / `mixed`), gates G0–G6 that refuse uncited numbers, backtests with measured
+regret, a decision ledger, an OSM digital-twin slice, and one MCP gateway (30 tools)
+where every answer cites its `run_id`. Runs offline at the table.
+
+**Verified 15 Dec 2026:** 11/11 live probes ok, fetch-data all datasets live with zero
+synthetic fallbacks, CI green on Python 3.11–3.13, macOS and Windows. Honest limits stay
+labelled: company-internal data (meter, AMS/SCADA, historian) is synthetic until a pilot
+connects it, and backtests are seeded-synthetic method checks — see
+[docs/LEDGER.md](docs/LEDGER.md) and [docs/BACKTEST.md](docs/BACKTEST.md).
 
 ## Quick start
 
@@ -148,7 +158,7 @@ and GitHub Actions as the network arm. Re-sync with `tools/sync_offsim.sh`.
 | `fetch-data` | daily + manual | live API pulls + Brønnøysund enrich, published as release `data-latest` |
 | `live-check` | weekly + manual | probes every source, opens an issue when one breaks |
 
-Secrets to add (Settings, Secrets and variables, Actions): `FROST_CLIENT_ID`,
+Secrets to add (Settings, Secrets and variables, Actions): `FROST_CLIENT_ID`, `FROST_CLIENT_SECRET`,
 `BARENTSWATCH_AIS_CLIENT_ID`, `BARENTSWATCH_AIS_CLIENT_SECRET`; variable `ENTUR_CLIENT_NAME`.
 
 ## Layout
