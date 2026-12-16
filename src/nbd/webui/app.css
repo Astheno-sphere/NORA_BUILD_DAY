@@ -170,6 +170,7 @@ code { font-family: var(--mono); font-size: .9em; }
 .demo-badge.is-running { color: #7a5b09; background: var(--gold-wash); border-color: rgba(201, 162, 39, .35); font-weight: 600; }
 .mini-spin { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid rgba(122, 91, 9, .25); border-top-color: #7a5b09; animation: spin .8s linear infinite; }
 .demo-card h4 { margin: 0; font-family: var(--serif); font-size: 19px; font-weight: 600; line-height: 1.16; letter-spacing: -.01em; color: var(--ink); }
+.demo-desc { margin: -2px 0 0; font-size: 10.5px; line-height: 1.38; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .demo-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: auto; }
 .verb-pill { padding: 3px 7px; border-radius: 4px; background: var(--paper-3); color: var(--ink-2); font-size: 9px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
 .demo-meta code { font-size: 10px; color: var(--muted); }
@@ -425,7 +426,7 @@ code { font-family: var(--mono); font-size: .9em; }
   .kpi-grid { grid-template-columns: 1fr; }
   .winner-row { grid-template-columns: 76px 1fr; row-gap: 2px; }
   .winner-cost { grid-column: 2; }
-  .demo-foot { flex-direction: column; align-items: flex-start; }
+  .run-head { flex-direction: column; gap: 10px; }
   .run-btn { width: 100%; justify-content: center; }
   .surface-row { grid-template-columns: 62px minmax(30px, 1fr) 92px; }
   .run-bar-progress { flex-basis: 90px; }
