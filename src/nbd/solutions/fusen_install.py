@@ -1,8 +1,8 @@
 """FUSen: less waste and better installation flow, with workers in the design.
 
-This is a separate FUSen decision from battery sizing. It joins four inputs:
-site waste streams, a task-level movement sample (tier 2), a double-coded
-reliability check and a sensor validation check (tier 3). All inputs are
+This is a separate FUSen decision from battery sizing. It joins five inputs:
+site records, site waste streams, a task-level movement sample (tier 2), a
+double-coded reliability check and a sensor validation check (tier 3). All inputs are
 seeded synthetic method data until FUSen provides site records and video.
 
 The optimiser picks a small portfolio of measures under a budget. A team
