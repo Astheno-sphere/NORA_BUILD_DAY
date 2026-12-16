@@ -115,7 +115,7 @@ SOURCE_PROBE = {
 }
 
 DEMO_META = {
-    "fusen": {"company": "Solenergi FUSen", "short": "FUSen", "contract": "fusen-sizing-01",
+    "fusen": {"company": "Solenergi FUSen", "short": "FUSen battery", "contract": "fusen-sizing-01",
               "verb": "CHOOSE", "objective": "maximise battery value next to rooftop PV", "direction": "max"},
     "fusen_install": {"company": "Solenergi FUSen (installation)", "short": "FUSen install", "contract": "fusen-install-01",
                      "verb": "SELECT", "objective": "cut installation waste and handling load without gaming quality", "direction": "max"},
@@ -521,6 +521,8 @@ def demo_catalog() -> list[dict[str, Any]]:
             "id": name, "index": i, "tool": f"solve_{name}", "company": meta["company"],
             "short": meta["short"], "contract": meta["contract"],
             "decision": contract.get("decision", meta["objective"]),
+            "description": contract.get("description", meta.get("description", "")),
+            "capabilities": list(contract.get("capabilities", [])),
             "decider": contract.get("decider", "team"), "verb": meta["verb"],
             "objective": meta["objective"], "options": contract.get("options", []),
             "kpis": contract.get("kpis", []), "pilot": contract.get("pilot", ""),
