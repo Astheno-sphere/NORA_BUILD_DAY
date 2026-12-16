@@ -14,12 +14,12 @@ decision out. Built for **Problem-Solving Day: AI Students Meet Companies** (NOR
 Digital Norway, 16 Dec 2026, Domus Bibliotheca, Oslo) with Grieg, Siemens, Solenergi
 FUSen, Statsbygg, Glitre Nett and Statens vegvesen — and built to outlive the day.
 
-Nine gated decision workflows, each in three layers: **baseline, then ML, then
+Ten gated decision workflows, each in three layers: **baseline, then ML, then
 optimisation**. Live Norwegian data (NVDB, Frost, PVGIS, spot prices, BarentsWatch AIS,
 Entur, SSB, Kartverket, MET), per-input provenance labels (`live` / `cache` /
 `synthetic` / `mixed`), gates G0–G6 that refuse uncited numbers, backtests with measured
-regret, a decision ledger, an OSM digital-twin slice, and one MCP gateway (30 tools)
-where every answer cites its `run_id`. Runs offline at the table.
+regret, a decision ledger, an OSM digital-twin slice, a FUSen installation waste and
+motion workflow, and one MCP gateway (31 tools) where every answer cites its `run_id`. Runs offline at the table.
 
 **Verified 15 Dec 2026:** 11/11 live probes ok, fetch-data all datasets live with zero
 synthetic fallbacks, CI green on Python 3.11–3.13, macOS and Windows. Honest limits stay
@@ -52,8 +52,8 @@ nbd serve                              # console on http://127.0.0.1:3000
 nbd serve --host 0.0.0.0 --port 3000   # preview from a VM or another machine
 ```
 
-The console shows the seven architecture layers, 54 connected tools, nine data sources
-and nine decision workflows. Run one workflow or all nine in sequence. Each run compiles
+The console shows the seven architecture layers, 56 connected tools, nine data sources
+and ten decision workflows. Run one workflow or all ten in sequence. Each run compiles
 a Decision Card, checks gates G0-G6, builds a real sensitivity surface and writes a
 gated folder:
 
@@ -66,7 +66,7 @@ The same runner from the terminal:
 ```bash
 nbd system                 # layers, ready counts, sources, workflows
 nbd workflow glitre        # one gated run -> out/system/<run_id>/
-nbd workflow all           # all nine; exit 1 if any gate refuses
+nbd workflow all           # all ten; exit 1 if any gate refuses
 ```
 
 Every run records where each input came from: `live`, `cache` or `synthetic`. Mixed runs
@@ -80,6 +80,11 @@ backtests publish regret and calibration next to the demo (`nbd backtest`,
 [docs/BACKTEST.md](docs/BACKTEST.md)), and the decision ledger stores a gated choice,
 owner, review date and measured outcome (`nbd decision list|record|outcome`).
 
+FUSen installation waste, movement and research pack:
+[docs/FUSEN-INSTALL.md](docs/FUSEN-INSTALL.md). `nbd workflow fusen_install` runs a
+synthetic method demo with waste streams, an 11-code movement taxonomy, rater
+reliability, a sensor check and a team gain-share rule with a quality guardrail.
+
 Full wiring map, gate definitions and HTTP API: [docs/SYSTEM.md](docs/SYSTEM.md).
 
 ## OSM digital twin slice
@@ -92,7 +97,7 @@ nbd osm slice              # graph, A* route, transient state, SVG plates -> out
 ```
 
 It builds a 7,530-edge graph, routes Molde centre to the Furneset ferry terminal over
-road edges and the OSM ferry way, writes 30 s state rows and renders two deterministic
+road edges and the OSM ferry way, writes 30 s state rows and paints two deterministic
 plates with ODbL attribution. It is a scenario estimate on real OSM geometry, not
 company evidence. Plan, provenance and open gaps: [docs/OSM-TWIN.md](docs/OSM-TWIN.md).
 
@@ -113,7 +118,7 @@ Claude Desktop `claude_desktop_config.json`:
 
 Claude Code: `claude mcp add nora-build-day -- /ABSOLUTE/PATH/NORA_BUILD_DAY/.venv/bin/nbd-mcp`
 
-30 tools: data (`get_spot_prices`, `get_temperature`, `get_pv_production`, `get_road_objects`,
+31 tools: data (`get_spot_prices`, `get_temperature`, `get_pv_production`, `get_road_objects`,
 `get_traffic_points`, `get_company_registry`, `get_ais_positions`, `get_departures`), company database
 (`list_companies`, `company_profile`), solvers (`optimise_battery`, `optimise_portfolio`, `optimise_speeds`,
 `plan_routes`, `weather_windows`), gated run tools (`run_workflow`, `get_run`, `list_runs`, `compare_runs`,
@@ -132,6 +137,7 @@ so read the labels in `workflow.json`, `report.json`, `brief.html` or the consol
 | Workflow | Live or cached inputs when available | Synthetic fallback inputs |
 |---|---|---|
 | FUSen | PVGIS hourly PV output; day-ahead spot prices | Building load (meter data not connected) |
+| FUSen (installation) | None: no site export or video source | Sites, waste streams, coded movement, sensor check and costs |
 | Glitre Nett | Frost hourly temperature (with key or cache); day-ahead prices | Feeder load (AMS/SCADA not connected) |
 | Glitre Nett (choices) | Frost temperature (Drammen, week 2026-01-12) when available; day-ahead prices for the reference winter week | Load and cost assumptions |
 | Statens vegvesen | NVDB 570 accidents and speed limits; NVDB 540 traffic volumes (AADT) joined per road and stretch (capped Molde extract) | Stretch length, curvature, tunnel, ice days and measure costs |
@@ -147,7 +153,7 @@ company result; every output carries per-input labels and `data_source`.
 ## Borrowed from offshore_simulations
 
 `src/nbd/vendor/offsim/`: PSV wave-height bands (Gribkovskaia 2022), BarentsWatch AIS client, Entur client,
-AIS processing. Plus the patterns: Monte Carlo with common random numbers, OR-Tools routing, live probes,
+AIS processing. Pure A* patterns: Monte Carlo with common random numbers, OR-Tools routing, live probes,
 and GitHub Actions as the network arm. Re-sync with `tools/sync_offsim.sh`.
 
 ## GitHub layer
@@ -212,7 +218,7 @@ subtools, licences and where it runs: [docs/TOOLS.md](docs/TOOLS.md).
 G3 closed-loop · G4 provenance · G5 offline · G6 straddle
 
 **L6 Deliver (offline at the table)** →
-![MCP](https://img.shields.io/badge/MCP-30_tools-000000?style=flat)
+![MCP](https://img.shields.io/badge/MCP-31_tools-000000?style=flat)
 ![CLI](https://img.shields.io/badge/CLI-nbd-24242A?style=flat)
 ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-fetch%2FCI-2088FF?logo=githubactions&logoColor=white)
 ![pytest](https://img.shields.io/badge/pytest-gates-0A9EDC?logo=pytest&logoColor=white)
@@ -248,7 +254,7 @@ Card, one-file brief <2 s, 48 h follow-up). Three machines: GitHub Actions
 is the network arm (fetch-data, live-check, CI), the laptop is the offline
 venue machine (`NBD_OFFLINE=1`, precomputed break-even surfaces, <60 s per
 demo), the VM builds and verifies (CI is the executor). MCP (`nbd-mcp`,
-30 tools) and CLI (`nbd`) drive the same engine. A control plane (`system.py`,
+31 tools) and CLI (`nbd`) drive the same engine. A control plane (`system.py`,
 `web.py`, `nbd serve`) sits above L6 and exposes the same engine in a browser;
 it adds no solver or data source. Rust kernels (PyO3) are planned accelerators
 behind the same contracts, after profiling.
