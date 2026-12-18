@@ -29,6 +29,8 @@ jobs:
       - run: pytest -q
       - name: Offline demos (the venue Wi-Fi test)
         run: NBD_OFFLINE=1 nbd demo all
+      - name: Structural demo quality penalties
+        run: NBD_OFFLINE=1 python -m evals.grade
       - name: Eval gate (last-winter backtests)
         run: python -m evals.backtest
       - name: MCP server starts and lists tools
@@ -38,7 +40,8 @@ jobs:
           from nbd.mcp_server import mcp
           tools = asyncio.run(mcp.list_tools())
           print(len(tools), "tools")
-          assert len(tools) >= 20
+          from nbd.system import MCP_TOOL_COUNT
+          assert len(tools) == MCP_TOOL_COUNT
           PY
       - uses: actions/upload-artifact@v4
         if: matrix.python == '3.12'

@@ -18,10 +18,9 @@ Nine gated decision workflows, each in three layers: **baseline, then ML, then
 optimisation**. Live Norwegian data (NVDB, Frost, PVGIS, spot prices, BarentsWatch AIS,
 Entur, SSB, Kartverket, MET), per-input provenance labels (`live` / `cache` /
 `synthetic` / `mixed`), gates G0–G6 that refuse uncited numbers, backtests with measured
-regret, a decision ledger, an OSM digital-twin slice, and one MCP gateway (30 tools)
-where every answer cites its `run_id`. Runs offline at the table.
+regret, a decision ledger, an OSM digital-twin slice, and one MCP gateway (36 tools). Gated workflow results cite their `run_id`; discovery and connector responses expose their own scope and provenance. Runs offline at the table.
 
-**Verified 15 Dec 2026:** 11/11 live probes ok, fetch-data all datasets live with zero
+**Historical verification, 15 Dec 2026 (prior to the current upgrade):** 11/11 live probes ok, fetch-data all datasets live with zero
 synthetic fallbacks, CI green on Python 3.11–3.13, macOS and Windows. Honest limits stay
 labelled: company-internal data (meter, AMS/SCADA, historian) is synthetic until a pilot
 connects it, and backtests are seeded-synthetic method checks — see
@@ -37,7 +36,7 @@ nbd pull-data               # live data cache built by GitHub Actions (fetch-dat
 nbd prefetch                # fetch at home on good Wi-Fi; warms the exact workflow data windows
 nbd companies               # the six companies, sorted, with their demos
 nbd probe                   # which external sources answer right now
-nbd demo all                # six demos -> out/*.json + out/*.csv
+nbd demo all                # nine method demos -> out/*.json + out/*.csv
 NBD_OFFLINE=1 nbd demo all  # what you run at the venue if Wi-Fi fails
 nbd contracts               # data contracts, timestamped Parquet snapshots, drift alerts
 nbd backtest                # last-winter regret and calibration evals (CI gate)
@@ -52,13 +51,14 @@ nbd serve                              # console on http://127.0.0.1:3000
 nbd serve --host 0.0.0.0 --port 3000   # preview from a VM or another machine
 ```
 
-The console shows the seven architecture layers, 54 connected tools, nine data sources
+The console shows seven architecture layers, the current tool catalog, nine workflow source types
 and nine decision workflows. Run one workflow or all nine in sequence. Each run compiles
 a Decision Card, checks gates G0-G6, builds a real sensitivity surface and writes a
 gated folder:
 
 ```text
 out/system/<run_id>/  card.json  report.json  brief.html  result.json  result.csv  workflow.json
+                     science.json  provenance.json
 ```
 
 The same runner from the terminal:
@@ -67,6 +67,9 @@ The same runner from the terminal:
 nbd system                 # layers, ready counts, sources, workflows
 nbd workflow glitre        # one gated run -> out/system/<run_id>/
 nbd workflow all           # all nine; exit 1 if any gate refuses
+nbd capabilities            # curated scientific resources, licences and limitations
+nbd capabilities weather --executable  # implemented connector definitions only
+nbd verify-run <run_id>      # recheck the stored scientific packet and output hashes
 ```
 
 Every run records where each input came from: `live`, `cache` or `synthetic`. Mixed runs
@@ -79,6 +82,14 @@ snapshot. A changed schema records a drift alert (`nbd contracts`). Last-winter
 backtests publish regret and calibration next to the demo (`nbd backtest`,
 [docs/BACKTEST.md](docs/BACKTEST.md)), and the decision ledger stores a gated choice,
 owner, review date and measured outcome (`nbd decision list|record|outcome`).
+
+### Interactive evidence workbench
+
+- **Capabilities**: search names, domains, descriptions and limitations; filter by domain, access type and integration status. The separate registry contains implemented connector definitions and research candidates, including licensed and restricted tools. Candidate entries are not executable adapters. Documentation-reviewed does not mean independently validated or currently reachable.
+- **Method evidence**: the run inspector displays the method-only scope, blocked review checks, packet and manifest hashes, per-input provenance, and a recheck button that requests the stored run from the engine. A failed integrity check withholds decision numbers and artifacts from the console. Output and metadata hashes are tamper-evident consistency checks, not signatures or independent scientific validation.
+- **Sensitivity comparison**: numeric sweeps display only computed points on data-scaled axes (no interpolation); categorical sweeps display evaluated winners. Select an evaluated scenario and a reference to compare their recorded outputs. This is not a new optimization run or a recommendation for field use. The winter workflow additionally offers three pre-set experimental shift budgets (260, 340 and 400 km) for the next individual run. The default may refuse when coverage or shift constraints fail; run-all retains default parameters. These hypothetical shift budgets are not recommended schedules.
+
+The new scientific packets use the available input metadata, not archived original input bytes. Raw input replay, independent domain validation and metric-unit review remain blocked; no legacy method demo has operational approval. Verify or recheck a packet before reusing numerical results.
 
 Full wiring map, gate definitions and HTTP API: [docs/SYSTEM.md](docs/SYSTEM.md).
 
@@ -113,14 +124,16 @@ Claude Desktop `claude_desktop_config.json`:
 
 Claude Code: `claude mcp add nora-build-day -- /ABSOLUTE/PATH/NORA_BUILD_DAY/.venv/bin/nbd-mcp`
 
-30 tools: data (`get_spot_prices`, `get_temperature`, `get_pv_production`, `get_road_objects`,
+36 tools: data (`get_spot_prices`, `get_temperature`, `get_pv_production`, `get_road_objects`,
 `get_traffic_points`, `get_company_registry`, `get_ais_positions`, `get_departures`), company database
 (`list_companies`, `company_profile`), solvers (`optimise_battery`, `optimise_portfolio`, `optimise_speeds`,
 `plan_routes`, `weather_windows`), gated run tools (`run_workflow`, `get_run`, `list_runs`, `compare_runs`,
-`explain_kpi`) and one `solve_<name>` per demo. The `solve_<name>` tools and `run_workflow` use the same
+`explain_kpi`, `verify_scientific_run`), five capability discovery/source tools
+(`discover_capabilities`, `capability_health`, `fetch_met_forecast`, `fetch_nvdb_road_objects`,
+`search_crossref_publications`), and one `solve_<name>` per demo. The `solve_<name>` tools and `run_workflow` use the same
 gated runner. Every run number carries `run_id` and provenance. A refused run returns no KPI numbers.
 
-There is one MCP gateway, not many servers. Every agent answer cites the run:
+There is one MCP gateway, not many servers. Cite gated decision outputs by run:
 `explain_kpi(run_id, kpi)` returns the value, unit, source, gates and input labels for one number.
 
 ## What data each workflow uses
@@ -212,7 +225,7 @@ subtools, licences and where it runs: [docs/TOOLS.md](docs/TOOLS.md).
 G3 closed-loop · G4 provenance · G5 offline · G6 straddle
 
 **L6 Deliver (offline at the table)** →
-![MCP](https://img.shields.io/badge/MCP-30_tools-000000?style=flat)
+![MCP](https://img.shields.io/badge/MCP-36_tools-000000?style=flat)
 ![CLI](https://img.shields.io/badge/CLI-nbd-24242A?style=flat)
 ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-fetch%2FCI-2088FF?logo=githubactions&logoColor=white)
 ![pytest](https://img.shields.io/badge/pytest-gates-0A9EDC?logo=pytest&logoColor=white)
@@ -248,7 +261,7 @@ Card, one-file brief <2 s, 48 h follow-up). Three machines: GitHub Actions
 is the network arm (fetch-data, live-check, CI), the laptop is the offline
 venue machine (`NBD_OFFLINE=1`, precomputed break-even surfaces, <60 s per
 demo), the VM builds and verifies (CI is the executor). MCP (`nbd-mcp`,
-30 tools) and CLI (`nbd`) drive the same engine. A control plane (`system.py`,
+36 tools) and CLI (`nbd`) drive the same engine. A control plane (`system.py`,
 `web.py`, `nbd serve`) sits above L6 and exposes the same engine in a browser;
 it adds no solver or data source. Rust kernels (PyO3) are planned accelerators
 behind the same contracts, after profiling.
@@ -275,3 +288,7 @@ simulation, Problem-Solving Day, NORA, Digital Norway.
 Reality check: [docs/LEDGER.md](docs/LEDGER.md) · Tool map:
 [docs/TOOLS.md](docs/TOOLS.md) · Problem contracts: `problems/*.yaml` ·
 Diagram: `docs/architecture.html`.
+
+### Scientific execution and review limits
+
+See [Scientific execution](docs/SCIENCE-UPGRADE.md), [benchmark design](docs/SCIENCE-BENCHMARKS.md), and [repository metadata proposal](docs/GITHUB-METADATA.md). The current Mermaid architecture in [ARCHITECTURE.md](ARCHITECTURE.md) covers the review-branch science and visual layers; older generated Archify plates are historical.

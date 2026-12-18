@@ -5,14 +5,14 @@
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  const ART_LABELS = { brief_html: 'Open brief ↗', result_csv: 'CSV table', report_json: 'report.json', workflow_json: 'workflow.json', card_json: 'card.json', result_json: 'result.json' };
-  const ART_ORDER = ['brief_html', 'result_csv', 'report_json', 'workflow_json', 'card_json', 'result_json'];
-  const LEVEL_LABEL = { synthetic: 'Synthetic data', live: 'Live data', cache: 'Cached data', mixed: 'Mixed data', labelled: 'Labelled data' };
-  const INPUT_LEVEL_LABEL = { live: 'Live', cache: 'Cache', synthetic: 'Synthetic', labelled: 'Label' };
+  const ART_LABELS = { brief_html: 'Open brief ↗', result_csv: 'CSV table', report_json: 'report.json', workflow_json: 'workflow.json', card_json: 'card.json', result_json: 'result.json', science_json: 'Scientific packet', provenance_json: 'Input provenance' };
+  const ART_ORDER = ['brief_html', 'result_csv', 'report_json', 'science_json', 'provenance_json', 'workflow_json', 'card_json', 'result_json'];
+  const LEVEL_LABEL = { synthetic: 'Synthetic data', live: 'Live data', cache: 'Cached data', mixed: 'Mixed data', labelled: 'Labelled data', unverified: 'Unverified data' };
+  const INPUT_LEVEL_LABEL = { live: 'Live', cache: 'Cache', synthetic: 'Synthetic', labelled: 'Label', unverified: 'Unverified' };
 
   const state = {
     system: null, layers: [], tools: [], layer: 'all', busy: false, probing: false,
-    probes: {}, runRecords: {}, runsByDemo: {}, currentRun: null, activeDemo: null,
+    capabilities: [], winterShift: 260, probes: {}, runRecords: {}, runsByDemo: {}, currentRun: null, activeDemo: null,
   };
   const inspector = $('#inspector');
 
@@ -50,7 +50,7 @@
 
   function syncControls() {
     const runDisabled = state.busy;
-    $$('#run-all-btn, [data-run], [data-run-now]').forEach((el) => { el.disabled = runDisabled; });
+    $$('#run-all-btn, [data-run], [data-run-now], #winter-scenario-shift').forEach((el) => { el.disabled = runDisabled; });
     $$('#probe-btn, #probe-hero-btn').forEach((el) => { el.disabled = state.busy || state.probing; });
     const total = state.system ? state.system.demos.length : 9;
     const runLabel = $('#run-all-btn .btn-label');
@@ -187,6 +187,58 @@
     }).join('');
   }
 
+  // --------------------------------------------------------------- capabilities
+  const ACCESS_LABELS = {
+    keyless_identified: 'Keyless / identified', registered_account: 'Account required',
+    restricted_or_contract: 'Restricted / contract', local_software: 'Local software',
+    licensed_software: 'Licensed software',
+  };
+  const INTEGRATION_LABELS = { connector_implemented: 'Connector implemented', candidate_only: 'Candidate only' };
+  const VERIFICATION_LABELS = { official_documentation_reviewed: 'Official documentation reviewed', requires_independent_review: 'Independent review required' };
+
+  function safeDocumentation(value) {
+    try { const url = new URL(value); return url.protocol === 'https:' ? url.href : null; }
+    catch (_) { return null; }
+  }
+
+  function fillCapabilityFilters() {
+    const domains = [...new Set(state.capabilities.flatMap((c) => c.domains || []))].sort();
+    const access = [...new Set(state.capabilities.map((c) => c.access))].sort();
+    $('#cap-domain').innerHTML = '<option value="">All domains</option>' + domains.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    $('#cap-access').innerHTML = '<option value="">All access types</option>' + access.map((a) => `<option value="${esc(a)}">${esc(ACCESS_LABELS[a] || a)}</option>`).join('');
+  }
+
+  function renderCapabilities() {
+    const tokens = $('#cap-query').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const domain = $('#cap-domain').value;
+    const access = $('#cap-access').value;
+    const integration = $('#cap-integration').value;
+    const rows = state.capabilities.filter((c) => {
+      const text = [c.id, c.name, c.purpose, c.limitations, c.licence, ...(c.domains || [])].join(' ').toLowerCase();
+      return tokens.every((token) => text.includes(token)) && (!domain || (c.domains || []).includes(domain)) &&
+        (!access || c.access === access) && (!integration || c.integration === integration);
+    });
+    const executable = rows.filter((c) => c.executable === true && c.integration === 'connector_implemented').length;
+    $('#cap-summary').textContent = state.capabilities.length
+      ? `${rows.length} of ${state.capabilities.length} resources · ${executable} implemented, ${rows.length - executable} candidate or unconfirmed`
+      : 'Capability registry unavailable in this server response.';
+    $('#cap-grid').innerHTML = rows.length ? rows.map((c) => {
+      const implemented = c.executable === true && c.integration === 'connector_implemented';
+      const url = safeDocumentation(c.documentation);
+      return `<article class="cap-card">
+        <div class="cap-card-head"><span class="cap-id">${esc(c.id)}</span>
+          <span class="cap-state ${implemented ? 'implemented' : 'candidate'}">${esc(implemented ? INTEGRATION_LABELS.connector_implemented : INTEGRATION_LABELS[c.integration] || 'Unconfirmed')}</span></div>
+        <h3>${esc(c.name)}</h3><p>${esc(c.purpose)}</p>
+        <div class="cap-domains">${(c.domains || []).map((d) => `<span>${esc(d)}</span>`).join('')}</div>
+        <dl><div><dt>Access</dt><dd>${esc(ACCESS_LABELS[c.access] || c.access)}</dd></div>
+        <div><dt>Evidence status</dt><dd>${esc(VERIFICATION_LABELS[c.verification] || c.verification)}</dd></div>
+        <div><dt>Licence</dt><dd>${esc(c.licence)}</dd></div></dl>
+        <div class="cap-limit"><strong>Limitations</strong><p>${esc(c.limitations)}</p></div>
+        ${url ? `<a class="cap-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Provider documentation ↗</a>` : ''}
+      </article>`;
+    }).join('') : '<p class="cap-empty">No matching resources. Clear a filter or try another search.</p>';
+  }
+
   // ------------------------------------------------------------------- demos
   function badgeMarkup(rec, running) {
     if (running) return '<span class="demo-badge is-running"><span class="mini-spin" aria-hidden="true"></span>Running</span>';
@@ -214,6 +266,10 @@
           <code>${esc(d.tool)}</code>
           <span class="kpi-count">${d.kpis.length} KPIs</span>
         </div>
+        ${d.id === 'vegvesen_winter' ? `<label class="winter-scenario" for="winter-scenario-shift">Experimental shift budget
+          <select id="winter-scenario-shift" aria-label="Winter method scenario shift budget">
+            ${[260,340,400].map((v) => `<option value="${v}"${v === state.winterShift ? ' selected' : ''}>${v} km${v === 260 ? ' (default)' : ''}</option>`).join('')}
+          </select><small>Next individual run only. Simulated capacity comparison, not a field recommendation.</small></label>` : ''}
         <div class="demo-foot">
           <span class="demo-objective">${esc(d.objective)}</span>
           <button type="button" class="run-btn" data-run="${esc(d.id)}" aria-label="Run ${esc(d.short)} workflow">Run <span aria-hidden="true">→</span></button>
@@ -309,37 +365,135 @@
 
   function artifactLinks(run) {
     const files = run.artifacts || {};
-    return ART_ORDER.filter((key) => files[key]).map((key) => {
+    return ART_ORDER.filter((key) => typeof run.run_id === 'string' && /^[a-zA-Z0-9_-]+$/.test(run.run_id)
+      && files[key] === `/artifacts/${run.run_id}/${key.replace(/_(json|html|csv)$/, '.$1')}`).map((key) => {
       const cls = key === 'brief_html' ? 'artifact-link is-primary' : 'artifact-link';
       const dl = key === 'result_csv' ? ' download="result.csv"' : '';
       return `<a class="${cls}" href="${esc(files[key])}" target="_blank" rel="noopener"${dl}>${esc(ART_LABELS[key] || key)}</a>`;
     }).join('');
   }
 
+  function renderScience(run) {
+    const science = run.science;
+    const integrity = run.science_integrity;
+    const blocked = Array.isArray(science?.blocked_checks) ? science.blocked_checks.filter((v) => typeof v === 'string') : [];
+    const failed = Array.isArray(integrity?.failed_checks) ? integrity.failed_checks.filter((v) => typeof v === 'string') : [];
+    const hasPacket = Boolean(science?.packet_sha256);
+    const status = integrity?.integrity_passed === true ? 'Hash checks passed'
+      : integrity?.integrity_passed === false ? 'Integrity failed'
+      : hasPacket ? 'Packet recorded; not rechecked yet' : 'No scientific packet';
+    return `<section class="science-panel" aria-label="Scientific evidence status">
+      <div class="science-top"><strong>Method evidence only</strong><span class="science-lock">Not operationally approved</span></div>
+      <p>Passing method gates does not establish physical validity, independent approval or real-world savings.</p>
+      <dl class="science-facts"><div><dt>Integrity</dt><dd>${esc(status)}</dd></div>
+        <div><dt>Review</dt><dd>${science?.review_eligible === false ? 'Blocked' : 'Not established'}</dd></div>
+        <div><dt>Inputs</dt><dd>${hasPacket ? 'Metadata, not raw input replay' : 'No bound input replay'}</dd></div>
+        ${run.demo === 'vegvesen_winter' && typeof run.parameters?.shift_km === 'number' && Number.isFinite(run.parameters.shift_km) ? `<div><dt>Scenario</dt><dd>${fmtValue(run.parameters.shift_km)} km simulated shift budget</dd></div>` : ''}
+      </dl>
+      ${blocked.length ? `<ul class="science-checks">${blocked.map((check) => `<li>${esc(check.replaceAll('_', ' '))}</li>`).join('')}</ul>` : ''}
+      ${failed.length ? `<p class="science-failed">Failed integrity checks: ${esc(failed.join(', '))}</p>` : ''}
+      ${hasPacket ? `<details class="science-hashes"><summary>Packet and manifest SHA-256</summary><code>${esc(science.packet_sha256)}</code><code>${esc(science.manifest_sha256 || '')}</code></details>` : ''}
+      ${hasPacket ? '<button type="button" class="link-btn" data-recheck-science>Recheck stored packet</button>' : ''}
+    </section>`;
+  }
+
+  function scenarioRow(surface, row) {
+    if (row.status === 'abstain' && row[surface.kpi] === null) return `Abstained: ${esc(row.reason || 'no feasible outcome')}`;
+    let result = surface.kind === 'winner' ? esc(row[surface.kpi]) : `${fmtValue(row[surface.kpi])} ${esc(surface.kpi_unit || '')}`;
+    if (surface.kind === 'winner' && typeof row.winner_cost_mnok_year === 'number' && Number.isFinite(row.winner_cost_mnok_year)) {
+      result += ` · ${fmtValue(row.winner_cost_mnok_year)} MNOK/yr`;
+    }
+    return result;
+  }
+
   function renderSurface(surface) {
-    if (!surface || !surface.rows || !surface.rows.length) {
-      return `<div class="run-section"><div class="run-section-head"><h4>Sensitivity surface</h4><span>not available</span></div><p class="surface-label">No sensitivity grid was produced, so G6 cannot pass.</p></div>`;
+    if (!surface || !Array.isArray(surface.rows) || !surface.rows.length) {
+      return '<div class="run-section"><div class="run-section-head"><h4>Sensitivity sweep</h4><span>not available</span></div><p class="surface-label">No sensitivity grid was produced.</p></div>';
     }
     const rows = surface.rows;
-    let body;
-    if (surface.kind === 'winner') {
-      body = `<div class="winner-rows">${rows.map((r) => `<div class="winner-row"><span class="winner-param">${esc(fmtValue(r[surface.param]))} ${esc(surface.unit)}</span><span class="winner-name">${esc(r[surface.kpi])}</span>${r.winner_cost_mnok_year != null ? `<span class="winner-cost">${esc(fmtValue(r.winner_cost_mnok_year))} MNOK/yr</span>` : ''}</div>`).join('')}</div>`;
-    } else {
-      const vals = rows.map((r) => Number(r[surface.kpi]));
-      const min = Math.min(...vals);
-      const max = Math.max(...vals);
-      const span = max - min || 1;
-      body = `<div class="surface-bars">${rows.map((r) => {
-        const v = Number(r[surface.kpi]);
-        const width = 22 + 78 * ((v - min) / span);
-        return `<div class="surface-row"><span class="surface-x">${esc(fmtValue(r[surface.param]))} ${esc(surface.unit)}</span><div class="surface-bar-track"><span class="surface-bar" style="width:${width.toFixed(1)}%"></span></div><span class="surface-y">${esc(fmtValue(v))} <small>${esc(surface.kpi_unit || '')}</small></span></div>`;
-      }).join('')}</div>`;
+    const numeric = surface.kind !== 'winner';
+    const abstains = (r) => r.status === 'abstain' && r[surface.kpi] === null;
+    const valid = rows.every((r) => typeof r[surface.param] === 'number' && Number.isFinite(r[surface.param]) &&
+      (abstains(r) || (numeric ? typeof r[surface.kpi] === 'number' && Number.isFinite(r[surface.kpi]) : typeof r[surface.kpi] === 'string')));
+    if (!valid) return '<div class="run-section"><h4>Sensitivity sweep unavailable</h4><p class="surface-label">Malformed or missing scenario outcomes.</p></div>';
+    const selected = rows.findIndex((r) => !abstains(r));
+    let plot = '';
+    if (numeric && selected >= 0) {
+      const xs = rows.map((r) => r[surface.param]);
+      const ys = rows.filter((r) => !abstains(r)).map((r) => r[surface.kpi]);
+      const xmin = Math.min(...xs), xmax = Math.max(...xs), ymin = Math.min(...ys), ymax = Math.max(...ys);
+      const x = (v) => xmin === xmax ? 180 : 56 + 248 * ((v - xmin) / (xmax - xmin));
+      const y = (v) => ymin === ymax ? 77 : 132 - 108 * ((v - ymin) / (ymax - ymin));
+      const yTicks = ymin === ymax ? [ymin] : [ymin, (ymin + ymax) / 2, ymax];
+      plot = `<svg class="scenario-plot" viewBox="0 0 330 163" role="img" aria-label="Computed scenario points with independent vertical and horizontal scales">
+        ${yTicks.map((v) => `<line x1="56" x2="304" y1="${y(v)}" y2="${y(v)}" class="plot-grid"/><text x="49" y="${y(v) + 3}" text-anchor="end">${esc(fmtValue(v, 1))}</text>`).join('')}
+        <line x1="56" x2="304" y1="132" y2="132" class="plot-axis"/>
+        ${(xmin === xmax ? [xmin] : [xmin, xmax]).map((v) => `<text x="${x(v)}" y="150" text-anchor="middle">${esc(fmtValue(v))}</text>`).join('')}
+        ${rows.map((r, i) => abstains(r) ? '' : `<circle data-plot-point="${i}" class="plot-point${i === selected ? ' is-selected' : ''}" cx="${x(r[surface.param])}" cy="${y(r[surface.kpi])}" r="5"><title>${esc(fmtValue(r[surface.param]))} ${esc(surface.unit)}: ${esc(fmtValue(r[surface.kpi]))} ${esc(surface.kpi_unit || '')}</title></circle>`).join('')}
+      </svg><p class="plot-caption">${esc(surface.param)} (${esc(surface.unit || 'input')}) · ${esc(surface.kpi)} (${esc(surface.kpi_unit || 'value')}). Axis ranges are data-scaled; no interpolation.</p>`;
     }
+    const overrides = Object.entries(surface.fixed_overrides || {}).map(([k,v]) => `${k}=${String(v)}`).join(', ');
     return `<div class="run-section">
-      <div class="run-section-head"><h4>Sensitivity surface</h4><span>${esc(surface.distinct_outcomes)} distinct outcomes</span></div>
-      <p class="surface-label">${esc(surface.label)}. G6 passes only when the outcome changes across the grid.</p>
-      ${body}
+      <div class="run-section-head"><h4>Sensitivity sweep</h4><span>${esc(surface.distinct_outcomes)} distinct outcomes</span></div>
+      <p class="surface-label">${esc(surface.label)}. Inspect computed points or compare two scenarios. These are method outputs, not operational recommendations.</p>
+      ${overrides ? `<p class="surface-label">Sweep overrides: ${esc(overrides)}.</p>` : ''}
+      ${plot}
+      <div class="scenario-options" role="group" aria-label="Computed scenarios">
+        ${rows.map((r, i) => `<button type="button" class="scenario-option${i === selected ? ' is-selected' : ''}" data-scenario="${i}" aria-pressed="${i === selected}"${abstains(r) ? ' disabled' : ''}><span>${fmtValue(r[surface.param])} ${esc(surface.unit)}</span><strong>${scenarioRow(surface, r)}</strong></button>`).join('')}
+      </div>
+      ${selected >= 0 ? `<label class="scenario-reference">Compare selected against
+        <select data-scenario-reference>${rows.map((r, i) => `<option value="${i}"${abstains(r) ? ' disabled' : ''}${i === selected ? ' selected' : ''}>${fmtValue(r[surface.param])} ${esc(surface.unit)}</option>`).join('')}</select>
+      </label>
+      <p class="scenario-comparison" data-scenario-result role="status">Selected: ${scenarioRow(surface, rows[selected])}. Same reference scenario.</p>` : '<p class="scenario-comparison">All scenarios abstained; no comparison is available.</p>'}
     </div>`;
+  }
+
+  function updateScenario(index) {
+    const surface = state.currentRun?.surface;
+    const selected = surface?.rows?.[index];
+    const reference = surface?.rows?.[Number($('[data-scenario-reference]', inspector)?.value)];
+    if (!selected || !reference || selected[surface.kpi] === null || reference[surface.kpi] === null) return;
+    $$('[data-scenario]', inspector).forEach((btn) => {
+      const on = Number(btn.dataset.scenario) === index;
+      btn.classList.toggle('is-selected', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+    $$('[data-plot-point]', inspector).forEach((point) => point.classList.toggle('is-selected', Number(point.dataset.plotPoint) === index));
+    const out = $('[data-scenario-result]', inspector);
+    if (surface.kind === 'winner') {
+      out.textContent = selected[surface.kpi] === reference[surface.kpi] ? `Same winner: ${selected[surface.kpi]}`
+        : `Winner changes: ${reference[surface.kpi]} → ${selected[surface.kpi]}`;
+      if (typeof selected.winner_cost_mnok_year === 'number' && typeof reference.winner_cost_mnok_year === 'number') {
+        const d = selected.winner_cost_mnok_year - reference.winner_cost_mnok_year;
+        out.textContent += ` · winner-cost difference: ${d > 0 ? '+' : ''}${fmtValue(d)} MNOK/yr.`;
+      }
+    } else {
+      const delta = selected[surface.kpi] - reference[surface.kpi];
+      out.textContent = `Selected minus reference: ${delta > 0 ? '+' : ''}${fmtValue(delta)} ${surface.kpi_unit || ''}. No interpolation.`;
+    }
+  }
+
+  async function recheckPacket(btn) {
+    const id = state.currentRun?.run_id;
+    if (!id) return;
+    btn.disabled = true;
+    btn.textContent = 'Checking packet…';
+    try {
+      const res = await fetch(`/api/runs/${encodeURIComponent(id)}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const run = await res.json();
+      if (state.currentRun?.run_id !== id) return;
+      state.currentRun = run; state.runRecords[run.demo] = run;
+      state.runsByDemo[run.demo] = summaryOf(run);
+      renderInspector(run); updateDemoCard(run.demo, state.runsByDemo[run.demo]);
+    } catch (_) {
+      if (state.currentRun?.run_id !== id) return;
+      const blocked = { ...state.currentRun, all_passed: false, kpis: [], surface: null,
+        refused: 'Recheck failed; stored run could not be confirmed. Try again.', science_integrity: null };
+      state.currentRun = blocked;
+      state.runRecords[blocked.demo] = blocked;
+      renderInspector(blocked);
+    }
   }
 
   function renderKpis(run) {
@@ -369,7 +523,7 @@
         <div><strong>${esc(i.label || i.key)}</strong><p>${esc(meta)}</p></div>
       </li>`;
     }).join('');
-    const summary = real ? `${real} of ${inputs.length} live or cached` : `${inputs.length} inputs · all synthetic fallback`;
+    const summary = real ? `${real} of ${inputs.length} live or cached` : inputs.every((i) => i.level === 'synthetic') ? `${inputs.length} inputs · all synthetic fallback` : `${inputs.length} labelled inputs`;
     return `<div class="run-section">
       <div class="run-section-head"><h4>Data inputs</h4><span>${esc(summary)}</span></div>
       <ul class="data-input-list">${rows}</ul>
@@ -403,10 +557,10 @@
       </li>`).join('')}</ul>
     </div>`;
     if (!run.all_passed) {
-      const wf = run.artifacts?.workflow_json ? `<a class="artifact-link" href="${esc(run.artifacts.workflow_json)}" target="_blank" rel="noopener">workflow.json</a>` : '';
+      const wf = typeof run.run_id === "string" && /^[a-zA-Z0-9_-]+$/.test(run.run_id) && run.artifacts?.workflow_json === `/artifacts/${run.run_id}/workflow.json` ? `<a class="artifact-link" href="${esc(run.artifacts.workflow_json)}" target="_blank" rel="noopener">workflow.json</a>` : '';
       inspector.innerHTML = `${head}
-        <div class="refusal"><strong>Report refused. No brief was written.</strong><p>A gate failed, so this run has no table-ready numbers. Read the failed gate, fix the cause and run again.</p></div>
-        ${gates}
+        <div class="refusal"><strong>Report withheld</strong><p>${esc(run.refused || "A method gate or integrity check failed. No decision numbers are exposed.")}</p></div>
+        ${renderScience(run)}${gates}
         ${wf ? `<div class="artifact-row">${wf}</div>` : ''}`;
       window.requestAnimationFrame(() => { inspector.scrollTop = 0; });
       return;
@@ -415,7 +569,7 @@
     const assumptions = (run.assumptions || []).length
       ? `<details class="assumptions"><summary>Assumptions &amp; limits (${run.assumptions.length})</summary><ul>${run.assumptions.map((a) => `<li>${esc(a)}</li>`).join('')}</ul></details>`
       : '';
-    inspector.innerHTML = `${head}${gates}${renderDataInputs(run)}${renderKpis(run)}${renderSurface(run.surface)}
+    inspector.innerHTML = `${head}${renderScience(run)}${gates}${renderDataInputs(run)}${renderKpis(run)}${renderSurface(run.surface)}
       <div class="run-section">
         <div class="run-section-head"><h4>Method</h4><span>baseline → ML → optimise</span></div>
         <ol class="approach-list">${(run.approach || []).map((a, i) => `<li><span>${String(i + 1).padStart(2, '0')}</span><p>${esc(a)}</p></li>`).join('')}</ol>
@@ -520,7 +674,9 @@
     renderInspectorLoading(demo, `Running ${demo.short}`, `${demo.tool} compiles the Decision Card, calls its tools and checks G0–G6.`);
     revealInspector();
     try {
-      const res = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ demo: demoId }) });
+      const payload = { demo: demoId };
+      if (demoId === 'vegvesen_winter') payload.params = {shift_km: state.winterShift};
+      const res = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Run failed with HTTP ${res.status}`);
       const run = data.latest;
@@ -596,6 +752,14 @@
   // -------------------------------------------------------------- events/init
   function bindEvents() {
     $('#run-all-btn').addEventListener('click', runAll);
+    $('#cap-query').addEventListener('input', renderCapabilities);
+    ['#cap-domain', '#cap-access', '#cap-integration'].forEach((id) => $(id).addEventListener('change', renderCapabilities));
+    inspector.addEventListener('change', (e) => {
+      if (e.target.matches('[data-scenario-reference]')) {
+        const selected = $('[data-scenario][aria-pressed="true"]', inspector);
+        if (selected) updateScenario(Number(selected.dataset.scenario));
+      }
+    });
     $('#probe-btn').addEventListener('click', probeSources);
     $('#probe-hero-btn').addEventListener('click', probeSources);
     $('#pipeline').addEventListener('click', (e) => {
@@ -606,7 +770,14 @@
       const btn = e.target.closest('[data-filter]');
       if (btn) setLayerFilter(btn.dataset.filter, false);
     });
+    $('#demo-list').addEventListener('change', (e) => {
+      if (e.target.id === 'winter-scenario-shift') {
+        const value = Number(e.target.value);
+        if ([260,340,400].includes(value)) state.winterShift = value;
+      }
+    });
     $('#demo-list').addEventListener('click', (e) => {
+      if (e.target.closest('.winter-scenario')) return;
       const runBtn = e.target.closest('[data-run]');
       if (runBtn) { runDemo(runBtn.dataset.run); return; }
       const card = e.target.closest('.demo-card');
@@ -615,6 +786,10 @@
     inspector.addEventListener('click', (e) => {
       const runNow = e.target.closest('[data-run-now]');
       if (runNow) { runDemo(runNow.dataset.runNow); return; }
+      const scenarioBtn = e.target.closest('[data-scenario]');
+      if (scenarioBtn) { updateScenario(Number(scenarioBtn.dataset.scenario)); return; }
+      const recheck = e.target.closest('[data-recheck-science]');
+      if (recheck) { recheckPacket(recheck); return; }
       const kpiBtn = e.target.closest('[data-show-all-kpis]');
       if (kpiBtn) toggleKpis(kpiBtn);
     });
@@ -630,6 +805,9 @@
       state.system = data;
       state.layers = data.layers;
       state.tools = data.tools;
+      state.capabilities = Array.isArray(data.capabilities) ? data.capabilities : [];
+      fillCapabilityFilters();
+      renderCapabilities();
       (data.runs || []).forEach((s) => { if (!state.runsByDemo[s.demo]) state.runsByDemo[s.demo] = s; });
       if (data.latest_run) {
         state.runRecords[data.latest_run.demo] = data.latest_run;

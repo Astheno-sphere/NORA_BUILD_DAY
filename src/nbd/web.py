@@ -93,7 +93,7 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0") or 0)
         except ValueError:
             raise ValueError("invalid Content-Length")
-        if length > 1_000_000:
+        if length < 0 or length > 1_000_000:
             raise ValueError("request body too large")
         raw = self.rfile.read(length) if length else b"{}"
         try:
@@ -154,6 +154,17 @@ class Handler(BaseHTTPRequestHandler):
             if run_dir.parent != root:
                 self._error(404, "not found")
                 return
+            # Enforce the gate at the HTTP boundary, including older refused runs.
+            record = system.load_run(run_id)
+            if record is None:
+                self._error(404, "not found")
+                return
+            if filename == "workflow.json":
+                self._json(record)
+                return
+            if record.get("all_passed") is not True or f"/artifacts/{run_id}/{filename}" not in record.get("artifacts", {}).values():
+                self._error(404, "not found")
+                return
             target = (run_dir / filename).resolve()
             if target.parent != run_dir or not target.is_file():
                 self._error(404, "not found")
@@ -202,9 +213,13 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._error(400, f"unknown demo {demo!r}; choose from {', '.join(SOLUTIONS)} or 'all'")
                 return
+            params = payload.get("params")
+            if params is not None and (not isinstance(params, dict) or demo == "all"):
+                self._error(400, "params must be an object for one workflow")
+                return
             try:
                 with RUN_LOCK:
-                    runs = [system.run_workflow(name) for name in targets]
+                    runs = [system.run_workflow(name, params=params) for name in targets]
             except Exception as exc:  # solver/runtime error: report it, do not leave a partial report
                 self._error(500, f"{type(exc).__name__}: {exc}")
                 return

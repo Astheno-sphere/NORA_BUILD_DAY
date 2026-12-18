@@ -26,10 +26,10 @@ from sklearn.linear_model import PoissonRegressor
 from .config import settings
 from .connectors import synthetic as syn
 from .engines.anomaly import health_scores
-from .engines.forecast import gbm_forecast
+from .engines.forecast import calendar_features, gbm_forecast
 from .engines.optimise import battery_dispatch, knapsack_select, speed_plan
-from .engines.regret import Loop, conformal_band, execute_dispatch, ladder
-from .engines.routing import distance_matrix, route_length, solve_cvrp
+from .engines.regret import conformal_band, execute_dispatch
+from .engines.routing import distance_matrix, solve_cvrp
 from .engines.weather import synthetic_hs
 from .solutions import glitre_choices as gc_sol
 from .solutions import grieg_offshore as go_sol
@@ -50,7 +50,7 @@ def _calibration(metric: str, value: float, target: float, tolerance: float, det
 
 
 def _record(workflow: str, method: str, kpi_name: str, unit: str, direction: str,
-            baseline: float | None, chosen: float, oracle: float | None, regret: float,
+            baseline: float | None, chosen: float | None, oracle: float | None, regret: float | None,
             regret_reference: str, calibration: dict[str, Any], notes: list[str]) -> dict[str, Any]:
     return {
         "workflow": workflow,
@@ -61,9 +61,9 @@ def _record(workflow: str, method: str, kpi_name: str, unit: str, direction: str
         "data_note": "Method backtest on seeded synthetic winter data; not a company result.",
         "kpi": {"name": kpi_name, "unit": unit, "direction": direction},
         "baseline_value": None if baseline is None else round(float(baseline), 6),
-        "chosen_value": round(float(chosen), 6),
+        "chosen_value": None if chosen is None else round(float(chosen), 6),
         "oracle_value": None if oracle is None else round(float(oracle), 6),
-        "regret": round(float(regret), 6),
+        "regret": None if regret is None else round(float(regret), 6),
         "regret_reference": regret_reference,
         "calibration": calibration,
         "notes": notes,
@@ -122,50 +122,108 @@ def backtest_fusen() -> dict[str, Any]:
     )
 
 
-def backtest_glitre() -> dict[str, Any]:
-    hours = 24 * 42
-    temp = syn.temperature(WINTER_START, hours, seed=2)
-    prices = syn.spot_prices(WINTER_START, hours, seed=1)
-    load = syn.building_load(WINTER_START, hours, base_kw=900, seed=11, temp=temp["air_temperature"])
-    load["load_kw"] *= 1.0 + 0.15 * np.sin(np.arange(hours) / hours * np.pi)
+# A complete synthetic week is reserved for evaluation; earlier winters are
+# independent calibration trajectories. Fix these starts and seeds before
+# scoring. Do not choose calibration residuals based on the current holdout.
+_GLITRE_HOURS = 24 * 42
+_GLITRE_CALIBRATION_YEARS = (2021, 2022, 2023, 2024)
+
+
+def _glitre_load(start: str, temperature_seed: int, load_seed: int) -> pd.DataFrame:
+    temp = syn.temperature(start, _GLITRE_HOURS, seed=temperature_seed)
+    load = syn.building_load(start, _GLITRE_HOURS, base_kw=900, seed=load_seed,
+                             temp=temp["air_temperature"])
+    load["load_kw"] *= 1.0 + 0.15 * np.sin(np.arange(_GLITRE_HOURS) / _GLITRE_HOURS * np.pi)
+    return load
+
+
+def _glitre_calibration_residuals(model, horizon_hours: int) -> np.ndarray:
+    """Fixed-model, independent historical synthetic calibration (no holdout labels).
+
+    Match the phase of the winter trajectory, as a within-week split makes
+    calibration residuals unrepresentative under the injected seasonal trend.
+    Hourly errors are serially dependent, so reported coverage is empirical,
+    not a finite-sample guarantee for a real feeder or even every future week.
+    """
+    if not 0 < horizon_hours <= _GLITRE_HOURS - 168:
+        raise ValueError("invalid Glitre calibration horizon")
+    residuals = []
+    for i, year in enumerate(_GLITRE_CALIBRATION_YEARS):
+        d = _glitre_load(f"{year}-12-01", 101 + i, 201 + i)
+        # Same features as gbm_forecast; all target lags for a 24-hour forecast
+        # were observable at the start of the corresponding forecast block.
+        d["lag24"] = d["load_kw"].shift(24)
+        d["lag168"] = d["load_kw"].shift(168)
+        X = pd.concat([calendar_features(d["time"]),
+                       d[["lag24", "lag168", "air_temperature"]]], axis=1)
+        pred = model.predict(X.iloc[-horizon_hours:])
+        residuals.append(d["load_kw"].iloc[-horizon_hours:].to_numpy(float) - pred)
+    return np.concatenate(residuals)
+
+
+def _glitre_forecast_and_calibration(load: pd.DataFrame) -> tuple[dict, float, np.ndarray]:
+    """Fit once on the training prefix; never tune on the final-week outcomes."""
     fc = gbm_forecast(load, "load_kw", exog=["air_temperature"])
+    horizon = len(fc["actual"])
+    if horizon != 168:
+        raise ValueError("Glitre benchmark requires an untouched final 168-hour week")
+    # Placeholder feeder capacity must be determined before the test week.
+    history = load["load_kw"].iloc[:-horizon]
+    limit = float(np.quantile(history, 0.98) + 0.5 * 150.0)
+    return fc, limit, _glitre_calibration_residuals(fc["model"], horizon)
+
+
+def _glitre_day_ahead_cost(price: np.ndarray, forecast: np.ndarray, truth: np.ndarray,
+                          limit: float) -> float:
+    """Commit one 24h plan at a time, carrying state of charge between plans."""
+    if len(price) != len(forecast) or len(truth) != len(forecast) or len(forecast) % 24:
+        raise ValueError("Glitre dispatch requires aligned complete day-ahead blocks")
+    total, soc0 = 0.0, 0.5
+    for start in range(0, len(truth), 24):
+        block = slice(start, start + 24)
+        plan = battery_dispatch(price[block], forecast[block], None, cap_kwh=600, p_kw=200,
+                                soc0=soc0, allow_export=False, import_limit_kw=limit,
+                                over_limit_penalty=50.0)
+        total += float(np.sum(execute_dispatch(plan, truth[block], limit, 50.0, price[block])["cost"]))
+        soc0 = float(plan["soc"][-1] / 600.0)
+    return total
+
+
+def backtest_glitre() -> dict[str, Any]:
+    load = _glitre_load(WINTER_START, 2, 11)
+    prices = syn.spot_prices(WINTER_START, _GLITRE_HOURS, seed=1)
+    fc, limit, calibration_residuals = _glitre_forecast_and_calibration(load)
     price_series = pd.Series(prices["nok_per_kwh"].to_numpy(float), index=pd.to_datetime(prices["time"]))
     price_series = price_series[~price_series.index.duplicated(keep="first")]
-    price = price_series.reindex(pd.DatetimeIndex(pd.to_datetime(fc["time"]))).ffill().bfill().to_numpy(float)
-    new_kw = 150.0
-    truth = fc["actual"] + new_kw
-    limit = float(np.quantile(fc["actual"], 0.98) + 0.5 * new_kw)
-    forecasts = {
-        "model": fc["pred"] + new_kw,
-        "naive": fc["baseline"] + new_kw,
-        "persistence": np.r_[truth[0], truth[:-1]],
-    }
+    price = price_series.reindex(pd.DatetimeIndex(pd.to_datetime(fc["time"]))).to_numpy(float)
+    if not np.isfinite(price).all():
+        raise ValueError("missing or invalid synthetic day-ahead price")
+    truth = fc["actual"] + 150.0
 
-    def decide(f):
-        return battery_dispatch(price[:len(f)], f, None, cap_kwh=600, p_kw=200, allow_export=False,
-                                import_limit_kw=limit, over_limit_penalty=50.0)
-
-    def execute(plan, t):
-        return execute_dispatch(plan, t, limit, 50.0, price[:len(t)])
-
-    loop = Loop(truth, forecasts, decide, execute)
-    lad = ladder(loop)
-    regret = float(lad.loc["model", "regret_vs_oracle"])
-    oracle = float(lad.loc["oracle", "cost"])
-    chosen = float(lad.loc["model", "cost"])
-    residuals = fc["actual"] - fc["pred"]
-    mid = len(residuals) // 2
-    lo, hi = conformal_band(fc["pred"][mid:], residuals[:mid], alpha=0.1)
-    coverage = float(np.mean((fc["actual"][mid:] >= lo) & (fc["actual"][mid:] <= hi)))
+    baseline = _glitre_day_ahead_cost(price, fc["baseline"] + 150.0, truth, limit)
+    chosen = _glitre_day_ahead_cost(price, fc["pred"] + 150.0, truth, limit)
+    # A full-week perfect-foresight plan is a lower bound, not a deployable policy.
+    oracle_plan = battery_dispatch(price, truth, None, cap_kwh=600, p_kw=200, allow_export=False,
+                                   import_limit_kw=limit, over_limit_penalty=50.0)
+    oracle = float(np.sum(execute_dispatch(oracle_plan, truth, limit, 50.0, price)["cost"]))
+    lo, hi = conformal_band(fc["pred"], calibration_residuals, alpha=0.1)
+    coverage = float(np.mean((fc["actual"] >= lo) & (fc["actual"] <= hi)))
     calibration = _calibration(
         "conformal_coverage_90", coverage, 0.90, 0.15,
-        f"90% conformal band built on first half, checked on held-out second half ({len(residuals) - mid} hours)",
+        f"Nominal 90% fixed-model band from {len(calibration_residuals)} historical synthetic "
+        f"errors (four matched prior winters); checked on held-out {len(truth)}-hour week; "
+        f"mean interval width {float(np.mean(hi - lo)):.1f} kW; empirical coverage only.",
     )
     return _record(
-        "glitre", "closed-loop regret ladder on a 6-week synthetic winter load", "cost_model_nok",
-        "NOK", "min", float(lad.loc["naive", "cost"]), chosen, oracle, regret, "oracle", calibration,
-        ["Synthetic winter temperature, load and prices.",
-         "Conformal coverage is the calibration check for the load forecast."],
+        "glitre", "day-ahead dispatch on an untouched final week of a 6-week synthetic winter load",
+        "cost_model_nok", "NOK", "min", baseline, chosen, oracle,
+        max(0.0, chosen - oracle), "oracle", calibration,
+        ["Synthetic winter temperature, load and prices; realised temperatures/prices are treated "
+         "as perfect day-ahead covariate forecasts.",
+         "One fixed model trained before the test week; historical independent synthetic winters calibrate "
+         "its residual band. Serial dependence and synthetic distribution limit external validity.",
+         "Placeholder import limit estimated from training history only. Daily plans carry battery "
+         "state of charge; the oracle has perfect full-week foresight."],
     )
 
 
@@ -263,8 +321,8 @@ def backtest_vegvesen() -> dict[str, Any]:
     )
 
 
-def backtest_vegvesen_winter() -> dict[str, Any]:
-    n_segments, n_trucks, shift_km = 35, 5, 260.0
+def _winter_benchmark(shift_km: float) -> dict[str, Any]:
+    n_segments, n_trucks = 35, 5
     seg = vw_sol._segments(n_segments, seed=21)
     lon = np.r_[vw_sol.DEPOT[0], seg["lon"].to_numpy(float)]
     lat = np.r_[vw_sol.DEPOT[1], seg["lat"].to_numpy(float)]
@@ -272,27 +330,59 @@ def backtest_vegvesen_winter() -> dict[str, Any]:
     service = np.r_[0.0, 2 * seg["length_km"].to_numpy(float)]
     Ds = D + service[None, :]
     work = service
-    routes, _ = solve_cvrp(Ds, work, capacity=shift_km, n_vehicles=n_trucks,
-                           max_route=shift_km, time_limit_s=1)
+    routes, info = solve_cvrp(Ds, work, capacity=shift_km, n_vehicles=n_trucks,
+                             max_route=shift_km, time_limit_s=1)
     base = vw_sol._sector_baseline(seg, Ds, n_trucks)
-
-    def stats(rs: list[list[int]]) -> tuple[float, list[float]]:
-        lengths = [route_length(r, Ds) for r in rs]
-        return float(sum(lengths)), lengths
-
-    base_km, _ = stats(base)
-    opt_km, opt_lengths = stats(routes)
-    within = sum(1 for length in opt_lengths if length <= shift_km + 1e-6) / n_trucks
+    base_audit = vw_sol._audit_routes(base, Ds, n_segments, n_trucks, shift_km)
+    opt_audit = vw_sol._audit_routes(routes, Ds, n_segments, n_trucks, shift_km,
+                                    reported_unserved=info.get("unserved"))
+    comparable = base_audit.feasible and opt_audit.feasible
     calibration = _calibration(
-        "routes_within_shift", within, 1.0, 0.0,
-        f"{sum(1 for x in opt_lengths if x <= shift_km + 1e-6)} of {n_trucks} routes within {shift_km:.0f} km shift",
+        "full_coverage_within_shift", float(comparable), 1.0, 0.0,
+        f"Both plans must visit each segment exactly once within {shift_km:.0f} km shift. "
+        f"Baseline: {vw_sol._audit_reason(base_audit)}. "
+        f"Optimised: {vw_sol._audit_reason(opt_audit)}.",
     )
-    return _record(
-        "vegvesen_winter", "sector baseline vs CVRP winter route plan", "total_km_optimised",
-        "km", "min", base_km, opt_km, opt_km, base_km - opt_km, "baseline", calibration,
+    # A skipped segment, duplicate, or over-limit route does not establish a
+    # cheaper equivalent service. Abstention must fail the backtest gate rather
+    # than substitute zero, and no heuristic plan is a proven oracle.
+    base_km = float(sum(base_audit.lengths)) if base_audit.feasible else None
+    opt_km = float(sum(opt_audit.lengths)) if opt_audit.feasible else None
+    record = _record(
+        "vegvesen_winter", "audited sector baseline vs CVRP winter route plan", "total_km_optimised",
+        "km", "min", base_km, opt_km if comparable else None, None,
+        base_km - opt_km if comparable else None, "baseline", calibration,
         ["Synthetic road points around the Molde depot, seeded lengths and priority.",
-         "Regret is the extra distance the current sector plan carries against the chosen plan."],
+         "The legacy baseline-gap metric is avoidable baseline distance, not oracle regret. "
+         "A negative gap indicates the candidate is worse and fails the test.",
+         "No distance-saving comparison is allowed unless both routes meet the same service and shift requirements."],
     )
+    record["scenario"] = {"n_segments": n_segments, "n_trucks": n_trucks, "shift_km": shift_km, "seed": 21}
+    if not comparable:
+        record["status"] = "abstain"
+    else:
+        record["status"] = "evaluated"
+    return record
+
+
+def backtest_vegvesen_winter() -> dict[str, Any]:
+    # New, explicitly separate feasible benchmark. The original 260 km fixture
+    # is not comparable: one fixed-district route is over shift. Retain it as a
+    # mandatory adverse scenario; do not rewrite its null comparison as zero.
+    record = _winter_benchmark(340.0)
+    legacy = _winter_benchmark(260.0)
+    record["legacy_scenario"] = legacy
+    record["notes"].append(
+        "340 km scenario is a separate synthetic benchmark under a different shift constraint; "
+        "it is not comparable to prior 260 km results. Original 260 km audit is retained."
+    )
+    # The fixed legacy fixture has an overloaded baseline, and the engine
+    # must abstain from any equivalent-service savings comparison under that
+    # constraint. An unexpected non-abstention must fail CI.
+    if legacy.get("status") != "abstain":
+        record["calibration"]["passed"] = False
+        record["calibration"]["detail"] += " Original 260 km adversary unexpectedly did not abstain."
+    return record
 
 
 def backtest_statsbygg() -> dict[str, Any]:
@@ -459,6 +549,12 @@ def markdown_report(records: list[dict[str, Any]]) -> str:
             f"{'yes' if cal['passed'] else 'NO'} | synthetic |"
         )
     lines += ["", "Regret and calibration definitions live in `src/nbd/backtest.py`."]
+    for r in records:
+        if r.get("legacy_scenario"):
+            legacy = r["legacy_scenario"]
+            lines += ["", f"**Winter legacy scenario ({legacy['scenario']['shift_km']:.0f} km shift): "
+                      f"{legacy['status']}.** {legacy['calibration']['detail']}",
+                      "The 340 km benchmark has a different constraint; do not compare its numbers with 260 km results."]
     return "\n".join(lines) + "\n"
 
 

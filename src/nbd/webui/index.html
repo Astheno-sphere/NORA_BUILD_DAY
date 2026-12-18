@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="NORA Decision System control plane: architecture, connected tools, gated workflows, sensitivity surfaces and live source probes.">
+  <meta name="description" content="NORA Decision System control plane: architecture, connected tools, gated method workflows, scientific packet integrity, sensitivity surfaces and capability discovery.">
   <meta name="color-scheme" content="light">
   <title>NORA Decision System · Control Plane</title>
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
@@ -22,6 +22,7 @@
         <a href="#architecture">Architecture</a>
         <a href="#workspace">Workflows</a>
         <a href="#tools">Tools</a>
+        <a href="#capabilities">Capabilities</a>
         <a href="#sources">Sources</a>
       </nav>
       <div class="top-meta">
@@ -38,7 +39,7 @@
         <div class="hero-copy">
           <p class="eyebrow"><span aria-hidden="true"></span>Decision engine · Problem-Solving Day · 16 Dec 2026</p>
           <h1>Many tools.<br><em>One defended decision.</em></h1>
-          <p class="lede">Norwegian open data, forecasts, simulations and solvers, connected into one auditable pipeline. Every run passes seven gates before a number reaches the brief.</p>
+          <p class="lede">Norwegian open data, forecasts, simulations and solvers, connected into one auditable pipeline. Seven method gates stand between a workflow and its brief. Passed gates do not establish operational safety or scientific validity.</p>
           <div class="hero-actions">
             <button class="btn btn-primary" id="run-all-btn" type="button"><span class="btn-label">Run all 9 workflows</span><span class="btn-arrow" aria-hidden="true">→</span></button>
             <button class="btn btn-ghost" id="probe-hero-btn" type="button">Probe live sources</button>
@@ -138,10 +139,34 @@
             <p class="eyebrow"><span aria-hidden="true"></span>Tool catalog</p>
             <h2>Connected tool catalog</h2>
           </div>
-          <p class="section-note">Every capability below exists in this repository and is wired to the same engine. Green means ready; amber means an optional API key is not set.</p>
+          <p class="section-note">Tools in the current engine catalog, grouped by layer. Connected means configured for this engine, not independently validated.</p>
         </div>
         <div class="tool-filters" id="tool-filters" aria-label="Filter tools by layer"></div>
         <div class="tool-groups" id="tool-groups"></div>
+      </div>
+    </section>
+
+    <section class="section capabilities-section" id="capabilities">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow"><span aria-hidden="true"></span>Scientific resource discovery</p>
+            <h2>Find the right capability</h2>
+          </div>
+          <p class="section-note">Search documented scientific resources by domain, access and integration status. Candidate resources require further review and integration; an implemented connector is not a live service check or permission to use restricted data.</p>
+        </div>
+        <div class="cap-controls">
+          <label class="cap-search">Search resources
+            <input id="cap-query" type="search" placeholder="e.g. weather, BIM, optimisation" autocomplete="off">
+          </label>
+          <label>Domain <select id="cap-domain"><option value="">All domains</option></select></label>
+          <label>Access <select id="cap-access"><option value="">All access types</option></select></label>
+          <label>Integration
+            <select id="cap-integration"><option value="">All statuses</option><option value="connector_implemented">Implemented connectors</option><option value="candidate_only">Candidate only</option></select>
+          </label>
+        </div>
+        <p class="cap-summary" id="cap-summary" role="status" aria-live="polite">Loading capabilities…</p>
+        <div class="cap-grid" id="cap-grid"></div>
       </div>
     </section>
 
