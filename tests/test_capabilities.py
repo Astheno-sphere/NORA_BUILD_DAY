@@ -9,6 +9,7 @@ import math
 import os
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -24,6 +25,13 @@ def response(body: dict | bytes, status=200, headers=None):
     return HTTPResponse(status, headers if headers is not None else {
         "Content-Type": "application/json", "Cache-Control": "max-age=600",
     }, body)
+
+
+def tool_result_is_error(result):
+    """MCP 2 uses snake_case; MCP 1 uses the protocol's camelCase name."""
+    if hasattr(result, "is_error"):
+        return result.is_error
+    return result.isError
 
 
 def forecast():
@@ -203,6 +211,13 @@ class CapabilityTests(unittest.TestCase):
         self.assertFalse(result["scientifically_validated"])
         self.assertEqual(result["source"]["mode"], "injected")
 
+    def test_tool_result_error_flag_sdk_compatibility(self):
+        for flag in (False, True):
+            self.assertIs(tool_result_is_error(SimpleNamespace(is_error=flag)), flag)
+            self.assertIs(tool_result_is_error(SimpleNamespace(isError=flag)), flag)
+        with self.assertRaises(AttributeError):
+            tool_result_is_error(SimpleNamespace())
+
     @unittest.skipUnless(importlib.util.find_spec("mcp") is not None, "MCP SDK extra not installed")
     def test_actual_sdk_stdio_registration(self):
         # Exercise actual MCP transport in a child process, with outbound traffic
@@ -226,10 +241,10 @@ class CapabilityTests(unittest.TestCase):
                                      {"discover_capabilities", "capability_health", "fetch_met_forecast",
                                       "fetch_nvdb_road_objects", "search_crossref_publications"})
                     result = await session.call_tool("discover_capabilities", {"query": "weather", "limit": 2})
-                    self.assertFalse(result.isError)
+                    self.assertIs(tool_result_is_error(result), False)
                     self.assertIn("met.locationforecast", str(result.model_dump()))
                     refused = await session.call_tool("fetch_met_forecast", {"latitude": 62.74, "longitude": 7.16})
-                    self.assertTrue(refused.isError)
+                    self.assertIs(tool_result_is_error(refused), True)
         asyncio.run(asyncio.wait_for(handshake(), timeout=20))
 
 
