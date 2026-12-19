@@ -1,0 +1,15 @@
+.git
+.venv
+.cache
+.pytest_cache
+__pycache__
+*.py[cod]
+out
+tests
+screenshots
+node_modules
+.env
+.env.*
+dist
+build
+*.egg-info
