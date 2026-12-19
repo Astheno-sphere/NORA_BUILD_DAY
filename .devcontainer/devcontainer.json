@@ -1,0 +1,7 @@
+{
+  "name": "NORA_BUILD_DAY",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "postCreateCommand": "pip install -e '.[all,docs]' && pytest -q",
+  "forwardPorts": [3000],
+  "customizations": {"vscode": {"extensions": ["ms-python.python", "ms-python.vscode-pylance"]}}
+}

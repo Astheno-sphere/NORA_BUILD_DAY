@@ -18,7 +18,7 @@ Nine gated decision workflows, each in three layers: **baseline, then ML, then
 optimisation**. Live Norwegian data (NVDB, Frost, PVGIS, spot prices, BarentsWatch AIS,
 Entur, SSB, Kartverket, MET), per-input provenance labels (`live` / `cache` /
 `synthetic` / `mixed`), gates G0–G6 that refuse uncited numbers, backtests with measured
-regret, a decision ledger, an OSM digital-twin slice, and one MCP gateway (36 tools). Gated workflow results cite their `run_id`; discovery and connector responses expose their own scope and provenance. Runs offline at the table.
+regret, a decision ledger, an OSM digital-twin slice, and one MCP gateway (40 tools). Gated workflow results cite their `run_id`; discovery and connector responses expose their own scope and provenance. Runs offline at the table.
 
 **Historical verification, 15 Dec 2026 (prior to the current upgrade):** 11/11 live probes ok, fetch-data all datasets live with zero
 synthetic fallbacks, CI green on Python 3.11–3.13, macOS and Windows. Honest limits stay
@@ -124,7 +124,7 @@ Claude Desktop `claude_desktop_config.json`:
 
 Claude Code: `claude mcp add nora-build-day -- /ABSOLUTE/PATH/NORA_BUILD_DAY/.venv/bin/nbd-mcp`
 
-36 tools: data (`get_spot_prices`, `get_temperature`, `get_pv_production`, `get_road_objects`,
+40 tools: data (`get_spot_prices`, `get_temperature`, `get_pv_production`, `get_road_objects`,
 `get_traffic_points`, `get_company_registry`, `get_ais_positions`, `get_departures`), company database
 (`list_companies`, `company_profile`), solvers (`optimise_battery`, `optimise_portfolio`, `optimise_speeds`,
 `plan_routes`, `weather_windows`), gated run tools (`run_workflow`, `get_run`, `list_runs`, `compare_runs`,
@@ -225,7 +225,7 @@ subtools, licences and where it runs: [docs/TOOLS.md](docs/TOOLS.md).
 G3 closed-loop · G4 provenance · G5 offline · G6 straddle
 
 **L6 Deliver (offline at the table)** →
-![MCP](https://img.shields.io/badge/MCP-36_tools-000000?style=flat)
+![MCP](https://img.shields.io/badge/MCP-40_tools-000000?style=flat)
 ![CLI](https://img.shields.io/badge/CLI-nbd-24242A?style=flat)
 ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-fetch%2FCI-2088FF?logo=githubactions&logoColor=white)
 ![pytest](https://img.shields.io/badge/pytest-gates-0A9EDC?logo=pytest&logoColor=white)

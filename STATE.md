@@ -170,3 +170,13 @@ v2.6 OSM twin slice S1 (2026-12-15, branch build/osm-twin)
 - [ ] Full final suite and remote CI status must be checked on the exact branch head before merge. No field validation, no authenticated reviewer signatures, no commercial licence acquisition or live machinery integration.
 - [ ] Next: archive raw inputs by content identity, implement approved RoadSurf/FMI simulation adapter, licence-aware isolated workers, actual domain validation and controlled measured-outcome learning. See docs/SCIENCE-UPGRADE.md and docs/SCIENCE-BENCHMARKS.md.
 - [ ] GitHub repository descriptions/topics require an authenticated settings-write route; proposed metadata commands in docs/GITHUB-METADATA.md (not applied).
+
+## v4 engine upgrade (2026-12-19, branch build/engine-v2, stacked on PR #47)
+- [x] `engines/manual_rules.py`: manual to citation-bound rules, verbatim-quote gate, prohibitions, abstention,
+      outcome learning (Beta posterior); SYNTHETIC fixture only; `nbd manual`; docs/MANUAL-RULES.md
+- [x] `core/telemetry.py`: spans and counters to `.cache/telemetry/`, wired into http and run_workflow; `nbd obs`
+- [x] MCP 36 -> 40 tools (manual_extract_rules, manual_apply_rules, manual_record_outcome, telemetry_summary)
+- [x] Dockerfile, docker-compose.yml, .devcontainer, .dockerignore (not built here: no docker in workspace)
+- [ ] Not verified: docker build; real Vegvesen manual (unreachable from here, must be supplied)
+- [ ] Next: PDF table extraction, Norwegian patterns, wire rules into vegvesen_winter as a gated input,
+      Open-Meteo/ENTSO-E keyless connectors with contracts, regenerate Archify assets

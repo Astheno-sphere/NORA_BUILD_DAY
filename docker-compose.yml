@@ -1,0 +1,21 @@
+# Plug and play: `docker compose up console` then open http://localhost:3000
+# Keys come from the host environment or a .env file (never committed).
+services:
+  console:
+    build: .
+    ports: ["3000:3000"]
+    env_file: [{path: .env, required: false}]
+    volumes: ["nbd-data:/data"]
+  mcp:
+    build: .
+    command: ["nbd-mcp"]
+    stdin_open: true
+    env_file: [{path: .env, required: false}]
+    volumes: ["nbd-data:/data"]
+    profiles: ["mcp"]
+  rehearsal:
+    build: .
+    command: ["sh", "-c", "NBD_OFFLINE=1 nbd workflow all"]
+    profiles: ["test"]
+volumes:
+  nbd-data: {}

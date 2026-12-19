@@ -31,6 +31,7 @@ from typing import Any
 import yaml
 
 from .config import settings
+from .core import telemetry
 from .connectors import REGISTRY
 from .decision import DecisionCard
 from .provenance import input_label, overall_level, parse_data_source, real_input_count, provenance_issues
@@ -40,7 +41,7 @@ from .science.workflow import build_packet, check_packet, effective_parameters, 
 from .science import parse_json
 from .capabilities import REGISTRY as CAPABILITY_REGISTRY
 
-MCP_TOOL_COUNT = 36
+MCP_TOOL_COUNT = 40
 
 LAYERS = (
     {"id": "L0", "key": "sources", "name": "Sources", "verb": "Fetch",
@@ -726,7 +727,8 @@ def run_workflow(demo: str, params: dict[str, Any] | None = None, *, with_surfac
     effective = effective_parameters(SOLUTIONS[demo], params)
     started = datetime.now(timezone.utc)
     t0 = time.perf_counter()
-    result = SOLUTIONS[demo](**effective)
+    with telemetry.span("workflow.solve", workflow=demo):
+        result = SOLUTIONS[demo](**effective)
     elapsed = time.perf_counter() - t0
     inputs = _result_inputs(result)
     level = overall_level(inputs, result.data_source)
@@ -738,7 +740,8 @@ def run_workflow(demo: str, params: dict[str, Any] | None = None, *, with_surfac
     surface, surface_error = None, None
     if with_surface:
         try:
-            surface = _build_surface(demo, params)
+            with telemetry.span("workflow.surface", workflow=demo):
+                surface = _build_surface(demo, params)
         except Exception as exc:  # a failed sweep fails G6, never passes silently
             surface_error = f"{type(exc).__name__}: {exc}"
 
