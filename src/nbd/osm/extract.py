@@ -255,7 +255,7 @@ def _water_polygons(elements: list[dict[str, Any]], view_bbox: tuple[float, floa
         if element.get("type") == "way":
             tags = element.get("tags", {})
             is_water = (
-                tags.get("natural") == "water"
+                tags.get("natural") in ("water", "bay")
                 or tags.get("waterway") == "riverbank"
                 or tags.get("landuse") in ("reservoir", "basin")
             )
@@ -402,14 +402,23 @@ def extract_slice(
     graph = RoadGraph(edges)
     hash_value = graph.graph_hash()
 
+    source = str(meta.get("source") or "OpenStreetMap via Overpass API")
+    source_kind = "pbf" if meta.get("pbf_path") else "overpass"
     manifest: dict[str, Any] = {
         "schema_version": "osm-twin.manifest/1.0",
         "graph_schema": GRAPH_SCHEMA_VERSION,
         "place": "Molde, Møre og Romsdal, Norway",
-        "source": "OpenStreetMap via Overpass API",
+        "source": source,
+        "source_kind": source_kind,
         "source_endpoint": meta.get("endpoint") or meta.get("source_url"),
         "source_url": meta.get("source_url") or meta.get("endpoint"),
         "source_query": meta.get("query", ""),
+        "pbf_path": meta.get("pbf_path"),
+        "pbf_sha256": meta.get("pbf_sha256"),
+        "pbf_bytes": meta.get("pbf_bytes"),
+        "pbf_header_timestamp": meta.get("pbf_header_timestamp"),
+        "pbf_replication_sequence": meta.get("pbf_replication_sequence"),
+        "pbf_filter": meta.get("filter"),
         "source_bbox_wgs84": meta.get("bbox_wgs84") or list(FETCH_BBOX),
         "source_timestamp_osm_base": meta.get("timestamp_osm_base"),
         "fetched_date": meta.get("fetched_date"),
@@ -434,7 +443,9 @@ def extract_slice(
             "Edges are split at shared OSM nodes so routes follow graph edges.",
             "Ferry crossing uses the OSM Furneset - Molde way; no straight sea legs.",
             "Water polygons are OSM natural=water ways and relations; coastline is OSM natural=coastline.",
-            "Fjord water is shown by OSM coastline linework, not a synthetic sea polygon.",
+            "A sea mask buffers OSM natural=bay centerlines; buffer width is a display assumption.",
+            "PBF ingest uses pyosmium and records the PBF SHA256 and header timestamp."
+            if source_kind == "pbf" else "Overpass JSON is the fallback source for this slice.",
         ],
     }
     graph.manifest = manifest
@@ -459,6 +470,25 @@ def extract_slice(
         )
     coastline.sort(key=lambda c: c["id"])
 
+    bays = []
+    for element in elements:
+        if element.get("type") != "way":
+            continue
+        tags = element.get("tags", {})
+        if tags.get("natural") != "bay":
+            continue
+        coords = _way_coords(element)
+        if len(coords) < 2 or not _bbox_intersects(coords, view_bbox):
+            continue
+        bays.append(
+            {
+                "id": int(element["id"]),
+                "name": tags.get("name") or "",
+                "coords": [[round(x, 7), round(y, 7)] for x, y in coords],
+            }
+        )
+    bays.sort(key=lambda b: b["id"])
+
     places = []
     for element in nodes_raw:
         tags = element.get("tags", {})
@@ -479,8 +509,10 @@ def extract_slice(
     places.sort(key=lambda p: (p["place"], p["name"], p["lon"], p["lat"]))
     manifest["water_polygons"] = len(water)
     manifest["coastline_ways"] = len(coastline)
+    manifest["bay_centerlines"] = len(bays)
     manifest["places"] = len(places)
-    return {"graph": graph, "manifest": manifest, "water": water, "coastline": coastline, "places": places}
+    return {"graph": graph, "manifest": manifest, "water": water, "coastline": coastline,
+            "bays": bays, "places": places}
 
 
 def write_bundle(out_dir: str | Path, bundle: dict[str, Any]) -> dict[str, Path]:

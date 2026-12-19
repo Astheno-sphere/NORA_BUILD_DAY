@@ -78,7 +78,7 @@ Every solution records one labelled entry per input in `Result.data_inputs`
 | glitre | Frost temperature (`temperature`, needs key or cache), day-ahead prices | Feeder load |
 | glitre_choices | Frost temperature (Drammen, week 2026-01-12) and day-ahead prices for 2026-01-12..18 | Load scenarios and cost assumptions |
 | vegvesen | NVDB 570 accidents and speed limits; NVDB 540 traffic volumes (AADT) joined per road and stretch (`nvdb_objects`) | Length, curvature, tunnel, ice days and measure costs |
-| vegvesen_winter | Trafikkdata point locations near Molde (`traffic_points`, county 15) | Segment lengths and priority |
+| vegvesen_winter | Trafikkdata point locations near Molde (`traffic_points`, county 15); with `--osm`, OSM graph edges (`osm_graph`, `cache`) | Segment lengths and priority; with `--osm`, priority from highway class |
 | statsbygg | Mean day-ahead price over 14 days (`spot_prices`) | Building portfolio |
 | siemens | None: no matching open source | Machine sensor history |
 | grieg | AIS median speed (`barentswatch_ais`, needs keys or AIS cache) | Voyage legs and fuel curve |
@@ -107,6 +107,12 @@ How data moves:
   unavailable or matches no cell, AADT falls back to a seeded synthetic value and is
   labelled `traffic_volume:synthetic`. When 540 is present, unmatched cells use the
   median matched 540 AADT and the note reports coverage.
+- The OSM slice (`src/nbd/osm/`) reads a dated Overpass extract or a Geofabrik PBF
+  and builds a graph for Molde (7,530 edges, graph hash `11f541bc…`). The ferry wait
+  joins the next Entur departure for Molde ferjekai after quay arrival, or uses a
+  labelled `interval / 2` fallback. `nbd workflow vegvesen_winter --osm` runs the trial
+  workflow on 45 OSM edge midpoints with the graph as a `cache` input; the flag is
+  off by default.
 
 ## Data contracts, timestamped cache and drift alerts
 
@@ -188,7 +194,7 @@ not a company break-even result.
 | glitre | `feeder_limit_kw` | energy still over limit | 900, 1200, 1500 kW |
 | glitre_choices | `reinforce_mnok` | cheapest option (winner) | 8, 14, 24 MNOK |
 | vegvesen | `budget_mnok` | avoided accidents | 20, 60, 120 MNOK |
-| vegvesen_winter | `shift_km` (short solver limits) | km saved | 200, 260, 340 km |
+| vegvesen_winter | `n_trucks` (short solver limits) | km saved | 3, 5, 7 trucks |
 | statsbygg | `budget_mnok` | energy saved | 40, 120, 200 MNOK |
 | siemens | data draw `seed` | ML lead time | seeds 6, 7, 8 |
 | grieg | `slack_h` | fuel saved | 2, 6, 10 h |
@@ -268,11 +274,14 @@ Artifact paths are checked to stay inside `out/system/<run_id>/`.
 | `src/nbd/cli.py` | CLI including `prefetch` and the exact workflow data windows |
 | `src/nbd/connectors/live.py` | Live/cache connectors, PVGIS DST fix, Frost and AIS cache reads |
 | `src/nbd/mcp_server.py` | MCP gateway: data and solver tools, five gated run tools, gated `solve_<name>` |
+| `src/nbd/osm/` | OSM slice: extract, PBF ingest, graph and routing, timetable join, fjord mask, twin orchestration, renderer, CLI |
+| `docs/OSM-TWIN.md` | Molde slice plan, provenance, checks and open gaps |
 | `src/nbd/web.py` | HTTP handler, JSON API, static and artifact serving |
 | `src/nbd/webui/index.html` | Console structure |
 | `src/nbd/webui/app.css` | Console styling |
 | `src/nbd/webui/app.js` | Rendering, workflow runs, selection, probes, inspector |
 | `tests/test_system.py` | Catalog, gated artifacts, MCP run citations and refusals, HTTP API + artifact serving |
+| `tests/test_osm_twin.py` | OSM slice checks: extraction, routing, plates, PBF hash, timetable join, fjord mask, OSM workflow |
 | `docs/ROADMAP.md` | Five loops, tiered task list and success criteria |
 | `tests/test_data_wiring.py` | Cached connector inputs, per-input labels, AIS/Frost caches, PVGIS DST fold |
 | `out/system/<run_id>/` | Generated run folders (gitignored) |

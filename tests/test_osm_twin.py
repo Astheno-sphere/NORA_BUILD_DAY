@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
+from nbd.osm import timetable
 from nbd.osm.extract import extract_slice, write_bundle
+from nbd.osm.pbf import load_pbf
+from nbd.osm.water import build_fjord_mask
 from nbd.osm.graph import (
     GRAPH_SCHEMA_VERSION,
     OSM_ATTRIBUTION,
@@ -74,6 +78,27 @@ def fixture_raw() -> dict:
                  {"natural": "coastline"}),
         ],
     }
+
+
+def _write_pbf(raw: dict, path: Path) -> None:
+    import osmium
+
+    writer = osmium.SimpleWriter(str(path))
+    for element in raw["elements"]:
+        if element["type"] == "node":
+            writer.add_node(osmium.osm.mutable.Node(
+                id=int(element["id"]),
+                location=osmium.osm.Location(float(element["lon"]), float(element["lat"])),
+                tags=element.get("tags", {}),
+            ))
+    for element in raw["elements"]:
+        if element["type"] == "way":
+            writer.add_way(osmium.osm.mutable.Way(
+                id=int(element["id"]),
+                nodes=[int(n) for n in element.get("nodes", [])],
+                tags=element.get("tags", {}),
+            ))
+    writer.close()
 
 
 def fixture_bundle() -> dict:
@@ -281,7 +306,8 @@ def test_fixture_run_slice_end_to_end(tmp_path):
         "data_level": "cache",
     }), encoding="utf-8")
     result = run_slice(tmp_path / "out", raw_path=raw_path, meta_path=meta_path,
-                       graph_bbox=(7.0, 62.63, 7.3, 62.8), view_bbox=(7.0, 62.63, 7.3, 62.8))
+                       graph_bbox=(7.0, 62.63, 7.3, 62.8), view_bbox=(7.0, 62.63, 7.3, 62.8),
+                       timetable=False)
     out = tmp_path / "out"
     for name in ("graph.parquet", "manifest.json", "twin_state.parquet", "twin_state.csv",
                  "route.json", "route.geojson", "route_plate.svg", "transient_plate.svg",
@@ -300,7 +326,92 @@ def test_fixture_run_slice_end_to_end(tmp_path):
     assert roles == {"route_road", "route_ferry", "start", "end"}
     # Determinism: second run writes identical graph, state and plate bytes.
     second = run_slice(tmp_path / "out2", raw_path=raw_path, meta_path=meta_path,
-                       graph_bbox=(7.0, 62.63, 7.3, 62.8), view_bbox=(7.0, 62.63, 7.3, 62.8))
+                       graph_bbox=(7.0, 62.63, 7.3, 62.8), view_bbox=(7.0, 62.63, 7.3, 62.8),
+                       timetable=False)
     for name in ("graph.parquet", "twin_state.parquet", "route_plate.svg", "transient_plate.svg"):
         assert (out / name).read_bytes() == (tmp_path / "out2" / name).read_bytes(), name
     assert second["manifest"]["transient"]["rows"] == tm["transient"]["rows"]
+
+
+def test_pbf_ingest_matches_overpass_fixture(tmp_path):
+    pbf = tmp_path / "fixture.osm.pbf"
+    _write_pbf(fixture_raw(), pbf)
+    raw, meta = load_pbf(pbf, bbox=(7.0, 62.63, 7.3, 62.8), context_bbox=(7.0, 62.63, 7.3, 62.8))
+    bundle = extract_slice(raw, meta, graph_bbox=(7.0, 62.63, 7.3, 62.8),
+                           view_bbox=(7.0, 62.63, 7.3, 62.8))
+    assert bundle["graph"].graph_hash() == fixture_bundle()["graph"].graph_hash()
+    assert meta["source"] == "OpenStreetMap via Geofabrik PBF"
+    assert meta["pbf_sha256"] and meta["pbf_header_timestamp"]
+    assert bundle["manifest"]["source_kind"] == "pbf"
+    assert bundle["manifest"]["pbf_sha256"] == meta["pbf_sha256"]
+
+
+def test_fjord_mask_from_bay_centerline():
+    mask = build_fjord_mask(
+        [{"id": 1, "coords": [[7.0, 62.7], [7.3, 62.7]]}],
+        (7.0, 62.63, 7.3, 62.8),
+        seed_points=[(7.15, 62.702)],
+        land_points=[(7.15, 62.79)],
+    )
+    assert len(mask) == 1
+    assert mask[0]["kind"] == "sea"
+    assert mask[0]["area_km2"] > 0
+    assert mask[0]["rings"]
+    assert mask[0]["buffer_deg"] > 0
+
+
+def test_timetable_join_sets_wait(monkeypatch, tmp_path):
+    df = pd.DataFrame([
+        {"service_journey_id": "a", "line": "1070", "destination": "Furneset",
+         "aimed_utc": pd.Timestamp("2026-12-16T07:10:00Z"),
+         "expected_utc": pd.Timestamp("2026-12-16T07:10:00Z"), "realtime": False, "delay_s": 0.0},
+        {"service_journey_id": "b", "line": "1070", "destination": "Furneset",
+         "aimed_utc": pd.Timestamp("2026-12-16T07:30:00Z"),
+         "expected_utc": pd.Timestamp("2026-12-16T07:30:00Z"), "realtime": True, "delay_s": 0.0},
+    ])
+    monkeypatch.setattr(timetable.live, "entur_departures", lambda stop, n: (df, "live"))
+    out = timetable.next_departure(
+        timetable.MOLDE_FERRY_STOP,
+        datetime(2026, 12, 16, 7, 0, tzinfo=timezone.utc),
+        cache_path=tmp_path / "entur.json",
+    )
+    assert out is not None
+    assert out["wait_s"] == 600.0
+    assert out["line"] == "1070"
+    assert out["status"] == "joined"
+
+
+def test_run_slice_joins_timetable(monkeypatch, tmp_path):
+    from nbd.osm.twin import run_slice
+
+    raw_path = tmp_path / "raw.json"
+    meta_path = tmp_path / "meta.json"
+    raw_path.write_text(json.dumps(fixture_raw()), encoding="utf-8")
+    meta_path.write_text(json.dumps({
+        "endpoint": "fixture", "query": "fixture", "bbox_wgs84": [7.0, 62.63, 7.3, 62.8],
+        "timestamp_osm_base": "2026-12-15T15:00:00Z", "sha256": "fixture-sha", "bytes": 1,
+        "data_level": "cache",
+    }), encoding="utf-8")
+    monkeypatch.setattr("nbd.osm.twin.timetable_for_route", lambda *a, **k: {
+        "status": "joined", "source": "cache", "stop_place_id": timetable.MOLDE_FERRY_STOP,
+        "line": "1070", "destination": "Furneset", "departure_utc": "2026-12-16T07:02:00+00:00",
+        "wait_s": 120.0, "realtime": False,
+    })
+    result = run_slice(tmp_path / "out", raw_path=raw_path, meta_path=meta_path,
+                       graph_bbox=(7.0, 62.63, 7.3, 62.8), view_bbox=(7.0, 62.63, 7.3, 62.8),
+                       timetable=True, timetable_cache=tmp_path / "entur.json")
+    assert result["route"]["ferry_wait_s"] == 120.0
+    assert result["manifest"]["route"]["wait_policy"].startswith("Entur timetable")
+    assert result["manifest"]["route"]["timetable"]["status"] == "joined"
+
+
+def test_vegvesen_winter_uses_osm_graph(tmp_path):
+    from nbd.solutions.vegvesen_winter import run
+
+    bundle = fixture_bundle()
+    paths = write_bundle(tmp_path, bundle)
+    result = run(use_osm=True, n_segments=3, n_trucks=2, fast=True,
+                 osm_graph_path=str(paths["graph"]), osm_manifest_path=str(paths["manifest"]))
+    assert any(item["key"] == "osm_graph" and item["level"] == "cache" for item in result.data_inputs)
+    assert result.table is not None and len(result.table) == 3
+    assert result.table["segment"].astype(str).str.startswith("w").all()

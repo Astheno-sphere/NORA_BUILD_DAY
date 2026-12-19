@@ -60,7 +60,8 @@ silently downstream.
 | pyyaml | companies.yaml, problems/*.yaml | wired | verify | CLI, MCP | all |
 | geopandas | GeoDataFrame, CRS 25832/25833 | wired (extra: ais/geo) | verify | CLI, Actions | vegvesen, grieg |
 | osmnx | street graphs, stats | wired (extra: geo) | MIT | Actions, laptop-offline | vegvesen |
-| pyrosm | .osm.pbf → GeoDataFrames | candidate | MIT | Actions | vegvesen, grieg |
+| pyosmium | .osm.pbf → OSM elements | wired (extra: pbf) | BSD-2-Clause | Actions, laptop-offline | vegvesen, grieg |
+| shapely | buffers, polygon checks | wired | BSD-3-Clause | CLI, Actions | vegvesen |
 | Pandera | schema validation per entity | candidate | verify | CLI, Actions (CI) | all |
 | DuckDB | SQL over Parquet | candidate | verify | CLI, laptop-offline | all |
 | Polars | Rust-core DataFrames | candidate | verify | CLI, laptop-offline | all |
