@@ -41,7 +41,7 @@ meant to become one executable dependency, not three copies of a contract.
 | Curated capability registry | Implemented | `src/nbd/capabilities/registry.py` | 29 entries with access, licence, documentation and limitations; catalogue entry is not permission or execution |
 | Read-only evidence connectors | Implemented (fixture tested) | `src/nbd/capabilities/connectors.py` | MET Locationforecast, NVDB Les V4, Crossref; fixed origin, byte and time budgets, no synthetic fallback; live provider validation open |
 | MCP gateway | Implemented | `src/nbd/mcp_server.py`, `capabilities/mcp_server.py` | One stdio gateway, 37 tools after the FUSen union; run tools cite `run_id`; refused runs return no numbers; read-only connector tools stay opt-in |
-| Worker and runtime manifests | Implemented (plans only) | `src/nbd/control/workers.py`, `src/nbd/data/workers.yaml` | Six worker definitions with isolation, network, licence, timeout and stage; only `evidence-connectors` is exposed, none approved |
+| Worker and runtime manifests | Implemented (plans only) | `src/nbd/control/workers.py`, `src/nbd/data/workers.yaml` | Seven worker definitions with isolation, network, licence, timeout and stage, including the visual engine container plan; only `evidence-connectors` is exposed, none approved |
 | Capability promotion ladder | Implemented | `src/nbd/control/workers.py` | Stages: discovered, installed, exposed, integration_tested, scientifically_validated, production_approved; no automatic promotion |
 | Bounded job records and runner | Implemented | `src/nbd/control/jobs.py` | File-backed jobs, one active job per runner, pending limit 8, bounded params; not a durable queue |
 | Structured event log | Implemented | `src/nbd/control/events.py` | Append-only canonical JSONL with sequence and UTC time; diagnostic history, not evidence |
@@ -72,7 +72,8 @@ meant to become one executable dependency, not three copies of a contract.
 | Winter maintenance flagship slice | Partial | `src/nbd/solutions/vegvesen_winter.py`, `salting_baseline.py`, `science/` | Evidence-qualified run checks, abstention and route audits exist; real contract rules, measured service data and RoadSurf calibration are missing |
 | Transferability to FUSen, Statsbygg, offshore | Partial | `src/nbd/solutions/`, `problems/` | Same runner and gates; the FUSen install workflow is merged into this branch; shared kernel reuse across repositories is not done |
 | Security and auth on the public surface | Partial | `src/nbd/web.py`, `src/nbd/capabilities/connectors.py` | Mutation token guard, loopback default, bounded jobs, fixed-origin read-only connectors; no user auth, TLS or audit sink |
-| Visual engine | Partial | `src/nbd/webui/`, `src/nbd/osm/render.py` | Interactive capability, evidence and sensitivity views; no deck.gl, Cesium, Blender or real-time digital twin |
+| Visual engine | Implemented (first slice) | `src/nbd/visual/`, `Dockerfile` | Strict scene contract, deterministic SVG plate, GeoJSON and glTF exchange, kernel packet and archive binding, CLI and HTTP routes; no WebGL/deck.gl, Cesium, real-time frames, terrain or verified QGIS/Blender round trip |
+| Visual exchange and tooling | Implemented (formats only) | `src/nbd/visual/exchange.py`, `Dockerfile` | Deterministic GeoJSON and self-contained glTF 2.0 at Z=0; multi-target visual/API container recipe not built here |
 
 ## What this build adds on top of PR #47
 
@@ -86,6 +87,13 @@ meant to become one executable dependency, not three copies of a contract.
 - `web.py`: POST `/api/run` and `/api/probe` require `X-NORA-Token` when bound
   outside loopback. New read routes `/api/jobs`, `/api/jobs/<id>`, `/api/events`.
   Runs create a job record and event trail.
+- `visual/`: strict `nbd.visual.scene.v1` contract from OSM slice output,
+  deterministic palette SVG plate, GeoJSON and glTF 2.0 exports, kernel packet
+  with E1/E2 claim cap, content-addressed scene archive and integrity gate.
+  New CLI `nbd visual render|list|verify`; HTTP routes under `/api/visual/`;
+  bounded `visual_render` job kind; multi-target `Dockerfile` for visual worker
+  and API server. No operational approval, no real-time digital twin and no
+  claim above E2 without independent review. See `docs/VISUAL-ENGINE.md`.
 
 ## Ordered next increments
 
@@ -103,6 +111,9 @@ meant to become one executable dependency, not three copies of a contract.
    registry; promotion only after held-out validation and human approval.
 7. Transient state contract `S(t+dt) = F(S(t), A(t), W(t), theta)` with one shared
    event history and observation updates.
+8. Visual engine next slice: run a real OSM slice through the container worker,
+   verify QGIS/Blender import, add time-indexed frames from `twin_state.parquet`,
+   then add MapPackage and PMTiles layers as presentation context.
 
 ## Hard boundaries
 
