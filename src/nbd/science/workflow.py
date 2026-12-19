@@ -15,6 +15,7 @@ from . import (
     Artifact, Evidence, ExperimentManifest, ExperimentResult, Metric,
     canonical_json, parse_json, sha256_file, sha256_json, verify_experiment,
 )
+from .archive import EvidenceArchive
 
 REQUIRED_CHECKS = ("raw_input_replay", "independent_domain_validation", "metric_unit_review")
 PACKET = "science.json"
@@ -50,10 +51,15 @@ def _environment() -> dict[str, str]:
 
 
 def build_packet(run_dir: Path, demo: str, params: dict, inputs: list,
-                 rows: list[dict], filenames: list[str], summary: dict) -> dict:
+                 rows: list[dict], filenames: list[str], summary: dict,
+                 *, archive: EvidenceArchive | None = None) -> dict:
     metadata = {"data_inputs": inputs, "scope": "metadata_only_not_raw_inputs"}
     payload = canonical_json(metadata).encode("utf-8")
     (run_dir / INPUT_METADATA).write_bytes(payload)
+    if archive is None:
+        archive = EvidenceArchive(run_dir.parents[1] / "science" / "archive")
+    archived = archive.put(payload, media_type="application/json",
+                           source="provenance metadata")
     evidence = Evidence.from_bytes("input_metadata", INPUT_METADATA, "derived", payload, "1")
     seed = params.get("seed", 0)
     # For older functions without exposed seeds this field is a placeholder; the
@@ -76,10 +82,13 @@ def build_packet(run_dir: Path, demo: str, params: dict, inputs: list,
         manifest, result, artifact_root=run_dir, evidence_payloads={"input_metadata": payload},
         required_checks=REQUIRED_CHECKS,
     )
+    archive_info = {"digest": archived["digest"], "size_bytes": archived["size_bytes"],
+                    "media_type": archived["media_type"], "storage": "content_addressed"}
     packet = {"manifest": manifest.to_dict(), "manifest_sha256": manifest.digest,
               "result": result.to_dict(), "result_sha256": result.digest,
               "verification": verification.to_dict(),
               "claim_scope": "method_demo_only", "operational_approved": False,
+              "evidence_archive": archive_info,
               "workflow_summary_sha256": sha256_json(summary)}
     (run_dir / PACKET).write_text(canonical_json(packet), encoding="utf-8")
     return {"packet_sha256": sha256_file(run_dir / PACKET), "manifest_sha256": manifest.digest,
@@ -100,19 +109,34 @@ def check_packet(run_dir: Path, expected_packet_hash: str, summary: dict) -> dic
         metadata_path = run_dir / INPUT_METADATA
         if metadata_path.is_symlink():
             raise ValueError("metadata symlink")
+        metadata_bytes = metadata_path.read_bytes()
         verification = verify_experiment(
             manifest, result, artifact_root=run_dir,
-            evidence_payloads={"input_metadata": metadata_path.read_bytes()}, required_checks=REQUIRED_CHECKS,
+            evidence_payloads={"input_metadata": metadata_bytes}, required_checks=REQUIRED_CHECKS,
         )
         failures = [c.name for c in verification.checks if c.status == "fail"]
         if packet.get("workflow_summary_sha256") != sha256_json(summary):
             failures.append("workflow_summary_binding")
+        archive_info = packet.get("evidence_archive")
+        archive_digest = None
+        if archive_info is not None:
+            declared = next((item for item in manifest.evidence if item.name == "input_metadata"), None)
+            expected_info = ({"digest": declared.content_sha256 if declared else None,
+                              "size_bytes": len(metadata_bytes), "media_type": "application/json",
+                              "storage": "content_addressed"})
+            if archive_info != expected_info or archive_info.get("digest") is None:
+                failures.append("evidence_archive_binding")
+            else:
+                archive_digest = archive_info["digest"]
+                archive_root = run_dir.parents[1] / "science" / "archive"
+                if not EvidenceArchive(archive_root).verify(archive_digest):
+                    failures.append("evidence_archive_blob")
         return {"integrity_passed": not failures, "failed_checks": failures,
                 "review_eligible": False, "operational_approved": False,
                 "verification": verification.to_dict(),
                 "metrics": [m.to_dict() for m in result.metrics],
                 "parameters": manifest.parameters, "operation": manifest.operation,
-                "manifest_sha256": manifest.digest}
+                "manifest_sha256": manifest.digest, "evidence_digest": archive_digest}
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         return {"integrity_passed": False, "failed_checks": [type(exc).__name__],
                 "review_eligible": False, "operational_approved": False}
