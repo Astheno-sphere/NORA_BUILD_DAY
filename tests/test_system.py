@@ -17,8 +17,8 @@ def test_catalog_connects_all_layers_and_tools():
     assert [layer["id"] for layer in snap["layers"]] == ["L0", "L1", "L2", "L3", "L4", "L5", "L6"]
     assert snap["health"]["tools_total"] == len(snap["tools"])
     assert snap["health"]["tools_ready"] >= 44
-    assert snap["health"]["workflows"] == len(snap["demos"]) == 9
-    assert snap["health"]["mcp_tools"] == system.MCP_TOOL_COUNT
+    assert snap["health"]["workflows"] == len(snap["demos"]) == 10
+    assert snap["health"]["mcp_tools"] == system.MCP_TOOL_COUNT == 37
     ids = {tool["id"] for tool in snap["tools"]}
     for needed in ("get_spot_prices", "battery_dispatch", "solve_cvrp", "gates_report", "solve_glitre", "nbd-mcp", "nbd-web"):
         assert needed in ids
@@ -100,7 +100,7 @@ def test_mcp_run_tools_return_cited_numbers(tmp_path, monkeypatch):
 
     import asyncio
     names = {tool.name for tool in asyncio.run(mcp_server.mcp.list_tools())}
-    assert len(names) == system.MCP_TOOL_COUNT
+    assert len(names) == system.MCP_TOOL_COUNT == 37
     assert {"discover_capabilities", "capability_health", "fetch_met_forecast", "fetch_nvdb_road_objects", "search_crossref_publications", "verify_scientific_run"} <= names
     assert {"run_workflow", "get_run", "list_runs", "compare_runs", "explain_kpi"} <= names
 

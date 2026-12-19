@@ -7,7 +7,7 @@ layer two; this repo is built to land layer three.
 
 ```
             +-------------------------------------------------------------+
-  Claude    |  mcp_server.py   36 tools: get_*, company_*, optimise_*,     |
+  Claude    |  mcp_server.py   37 tools: get_*, company_*, optimise_*,     |
             |                  plan_routes, weather_windows, run_workflow,|
             |                  get_run, list_runs, compare_runs,            |
             |                  explain_kpi, solve_<name>                    |

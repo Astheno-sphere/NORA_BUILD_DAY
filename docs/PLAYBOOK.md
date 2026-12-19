@@ -13,7 +13,7 @@ I turn operational data into decisions: forecast, then optimise, with an audit t
 
 ## Per company: the question that unlocks the problem
 
-- **FUSen:** What tariff do your customers pay, and is the battery question asked before or after the PV sale?
+- **FUSen:** What tariff do your customers pay, and is the battery question asked before or after the PV sale? What wastes material on site, and where do hand movements, waiting and rework show up? Which measures fit the budget, and how should a team gain-share protect quality?
 - **Glitre Nett:** How long is the connection queue, and which substation hurts most?
 - **Statens vegvesen:** After Risikokurve ranks the stretches, how is the measure list and budget decided?
 - **Statsbygg:** How is the retrofit order set today, and do you have metered data per building?

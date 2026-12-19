@@ -22,6 +22,7 @@ same PR that changes a module's data source; gates read it (G4 provenance).
 | engines/regret (closed-loop) | mixed | Ladder runs on real/cached prices and synthetic load; not a company result | — (method) |
 | engines/verdict (sweep/lookup) | mixed | Sensitivity surfaces re-run each workflow; labels follow its inputs | — (method) |
 | solutions/fusen | mixed | PVGIS + spot prices live/cached; building load synthetic | — |
+| solutions/fusen_install | synthetic | Seeded sites, waste streams, movement sample, sensor check and costs; no FUSen site records or video | — |
 | solutions/glitre | mixed | Temperature (Frost key/cache) + prices live/cached; load synthetic; closed-loop rewired 2026-12-04 | — |
 | solutions/glitre_choices | mixed | Reference-week prices live/cached; winter weather from Frost (Drammen week 2026-01-12) when live/cached, else synthetic; load and cost assumptions synthetic | — |
 | solutions/vegvesen | mixed | NVDB 570 accidents and speed limits + NVDB 540 traffic volumes (AADT) joined by road, stretch and metre interval live/cached; unmatched or missing 540 falls back to seeded synthetic AADT; length, curvature, ice days, costs synthetic | — |
@@ -32,9 +33,9 @@ same PR that changes a module's data source; gates read it (G4 provenance).
 | solutions/grieg_offshore | mixed | AIS median speed live/cached when keys or AIS cache exist; wave scenarios and voyage model synthetic | — |
 | report gates G0-G6 | live-real | In main since e9f32fc, CI green 3.11/3.12/3.13 | — |
 | decision card + elicitation | live-real | In main since e9f32fc | — |
-| MCP server (30 tools) | mixed | Wraps the same mixed-label demos; run tools return run_id and provenance, refused runs return no KPI numbers | — |
+| MCP server (37 tools) | mixed | Wraps the same mixed-label demos; run tools return run_id and provenance, refused runs return no KPI numbers | — |
 | data contracts + Parquet cache + drift | live-real | Every connector frame passes a Pandera contract, lands in a UTC-timestamped Parquet snapshot and records drift on schema change; labels unchanged | — |
-| last-winter backtests + CI eval gate | synthetic | Seeded synthetic 2025-12-01 winter benchmark for all 9 workflows; regret and calibration are method checks, not company evidence | — |
+| last-winter backtests + CI eval gate | synthetic | Seeded synthetic 2025-12-01 winter benchmark for all 10 workflows; regret and calibration are method checks, not company evidence | — |
 | decision ledger | live-real | Stores only gated runs with choice, owner, review date and measured outcome; regret method is counterfactual or plan forecast | — |
 
 Rule: a number may be spoken at a table only if its module is `live-real`
@@ -46,8 +47,9 @@ From the workspace on 2026-12-15 (`nbd prefetch` and `nbd workflow all` live):
 
 - Live OK: spot prices, PVGIS, NVDB 570 and 540, Trafikkdata points, Brreg, Entur.
 - Synthetic fallback because keys are unset: Frost temperature, BarentsWatch AIS.
-- All 9 gated workflows passed 7/7 gates live: fusen, glitre, glitre_choices, vegvesen,
+- All 9 existing gated workflows passed 7/7 gates live: fusen, glitre, glitre_choices, vegvesen,
   vegvesen_winter and statsbygg mixed; siemens, grieg and grieg_offshore synthetic.
+- fusen_install added 2026-12-16 as a synthetic-only method demo; it passes 7/7 gates offline.
 - With the warmed cache and `NBD_OFFLINE=1`, the same 6 workflows use cached inputs and
   all 9 still pass 7/7 gates. On an empty cache, all 9 fall back to synthetic and pass.
 
