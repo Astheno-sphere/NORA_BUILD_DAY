@@ -81,8 +81,8 @@ class JobStore:
 
     def create(self, kind: str, params: dict[str, Any] | None = None,
                actor: str = "api") -> dict[str, Any]:
-        if kind not in ("workflow_run", "probe"):
-            raise ValueError("job kind must be workflow_run or probe")
+        if kind not in ("workflow_run", "probe", "visual_render"):
+            raise ValueError("job kind must be workflow_run, probe or visual_render")
         params = {} if params is None else params
         if not isinstance(params, dict):
             raise TypeError("job params must be a JSON object")
@@ -246,4 +246,31 @@ class JobRunner:
                 for item in results if isinstance(item, dict)
             ]
             return JobStatus.SUCCEEDED.value, {"results": bounded}, None
+        if kind == "visual_render":
+            from ..visual.scene import SCENE_ID, scene_from_osm_output
+            from ..visual.store import VisualStore
+            slice_name = params.get("slice")
+            scene_id = params.get("scene_id")
+            if not isinstance(slice_name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", slice_name):
+                raise ValueError("visual_render job needs a slice name")
+            if scene_id is not None and (not isinstance(scene_id, str)
+                                         or SCENE_ID.fullmatch(scene_id) is None):
+                raise ValueError("scene_id must match [a-z0-9][a-z0-9._-]{0,63}")
+            osm_dir = settings().out_dir / "osm" / slice_name
+            if not osm_dir.is_dir():
+                raise ValueError("OSM slice output directory not found")
+            store = VisualStore(settings().out_dir)
+            manifest = store.render(scene_from_osm_output(osm_dir, scene_id=scene_id))
+            integrity = store.verify(manifest["scene_id"])
+            summary = {
+                "scene_id": manifest["scene_id"], "title": manifest["title"],
+                "scene_sha256": manifest["scene_sha256"],
+                "evidence_tier": manifest["evidence_tier"],
+                "claim_scope": manifest["claim_scope"],
+                "operational_approved": False,
+            }
+            status = (JobStatus.SUCCEEDED.value if integrity.get("integrity_passed")
+                      else JobStatus.REFUSED.value)
+            return status, {"scene_id": manifest["scene_id"], "scene": summary,
+                            "integrity": integrity}, manifest["scene_id"]
         raise ValueError(f"unsupported job kind: {kind!r}")

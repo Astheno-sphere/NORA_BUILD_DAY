@@ -73,6 +73,20 @@ workers:
     max_concurrency: 1
     stage: discovered
     notes: Needs licence review and an authorised worker. No remote geometry call is exposed.
+  - id: visual-engine
+    name: Scientific visual engine
+    runtime: container:nora-visual
+    isolation: container
+    network: none
+    licensed: false
+    platform: linux
+    capabilities:
+      - qgis
+      - blender
+    timeout_s: 120
+    max_concurrency: 1
+    stage: discovered
+    notes: Deterministic scene contract, SVG plate and GeoJSON/glTF export exist and are tested. Dockerfile target nora-visual is added but the image was not built in this workspace. No QGIS, Blender or Cesium round trip is verified.
   - id: documents
     name: Document extraction
     runtime: python:3.12+docling
