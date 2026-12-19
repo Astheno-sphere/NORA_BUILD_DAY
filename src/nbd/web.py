@@ -8,6 +8,9 @@ Serves one self-contained console (HTML/CSS/JS from webui/) and a small JSON API
     GET  /api/runs/<run_id>       one workflow run
     POST /api/run                 {"demo": "<id>" | "all"} -> gated run(s)
     POST /api/probe               run all live source probes
+    GET  /api/visual/scenes       stored visual scene summaries
+    GET  /api/visual/scenes/<id>  full visual manifest and claim packet
+    POST /api/visual/render       {"slice": "<osm slice>"} -> visual scene
     GET  /architecture            existing offline Archify diagram
     GET  /artifacts/<run_id>/<f>  result.csv, report.json, brief.html, workflow.json
     GET  /assets/<file>           repo brand assets
@@ -34,6 +37,7 @@ from .config import settings
 from .connectors import probes
 from .control import EventLog, JobLimitError, JobRunner, JobStore
 from .solutions import SOLUTIONS
+from .visual import ARTIFACT_NAMES, VisualStore
 
 WEBUI = Path(__file__).resolve().parent / "webui"
 RUN_LOCK = threading.Lock()
@@ -47,6 +51,8 @@ MIME = {
     ".csv": "text/csv; charset=utf-8",
     ".svg": "image/svg+xml",
     ".png": "image/png",
+    ".gltf": "model/gltf+json; charset=utf-8",
+    ".geojson": "application/geo+json; charset=utf-8",
     ".ico": "image/svg+xml",
 }
 
@@ -175,6 +181,42 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"events": events})
             return
 
+        if path == "/api/visual/scenes":
+            try:
+                scenes = VisualStore(settings().out_dir).list_scenes(50)
+            except (OSError, ValueError) as exc:
+                self._error(500, str(exc))
+                return
+            self._json({"scenes": scenes, "operational_approved": False})
+            return
+        m = re.fullmatch(r"/api/visual/scenes/([a-z0-9][a-z0-9._-]{0,63})/([A-Za-z0-9._-]+)", path)
+        if m:
+            scene_id, filename = m.group(1), m.group(2)
+            if filename not in ARTIFACT_NAMES:
+                self._error(404, "not found")
+                return
+            try:
+                target = VisualStore(settings().out_dir).read_artifact(scene_id, filename)
+            except (OSError, ValueError):
+                target = None
+            if target is None:
+                self._error(404, "not found")
+            else:
+                self._file(target)
+            return
+        m = re.fullmatch(r"/api/visual/scenes/([a-z0-9][a-z0-9._-]{0,63})", path)
+        if m:
+            try:
+                manifest = VisualStore(settings().out_dir).get(m.group(1))
+            except (OSError, ValueError) as exc:
+                self._error(500, str(exc))
+                return
+            if manifest is None:
+                self._error(404, "visual scene not found")
+            else:
+                self._json(manifest)
+            return
+
         if path == "/architecture":
             self._file(system._project_base() / "docs" / "architecture.html")
             return
@@ -300,6 +342,45 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
 
+        if path == "/api/visual/render":
+            slice_name = payload.get("slice")
+            scene_id = payload.get("scene_id")
+            if not isinstance(slice_name, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,64}", slice_name) is None:
+                self._error(400, "slice must match [A-Za-z0-9_-]{1,64}")
+                return
+            if scene_id is not None and (not isinstance(scene_id, str)
+                                         or re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", scene_id) is None):
+                self._error(400, "scene_id must match [a-z0-9][a-z0-9._-]{0,63}")
+                return
+            osm_root = (settings().out_dir / "osm").resolve()
+            osm_dir = (osm_root / slice_name).resolve()
+            if osm_dir.parent != osm_root or not osm_dir.is_dir():
+                self._error(404, "OSM slice not found")
+                return
+            if not RUN_LOCK.acquire(blocking=False):
+                self._error(409, "another run is in progress")
+                return
+            try:
+                runner = JobRunner()
+                try:
+                    job = runner.submit_and_execute(
+                        "visual_render", {"slice": slice_name, "scene_id": scene_id}, actor="web")
+                except JobLimitError as exc:
+                    self._error(429, str(exc))
+                    return
+                except ValueError as exc:
+                    self._error(400, str(exc))
+                    return
+                if job.get("status") == "failed":
+                    self._error(500, str(job.get("error") or "visual render job failed"))
+                    return
+                result = job.get("result") or {}
+                self._json({"job": job, "scene": result.get("scene"), "integrity": result.get("integrity")},
+                           status=200 if job.get("status") == "succeeded" else 422)
+            finally:
+                RUN_LOCK.release()
+            return
+
         self._error(404, "not found")
 
 
@@ -326,7 +407,7 @@ def serve(host: str = "127.0.0.1", port: int = 3000) -> None:
     print(f"NORA Decision Console  http://{shown}:{actual}", flush=True)
     print(f"Architecture diagram   http://{shown}:{actual}/architecture", flush=True)
     if httpd.remote_bind and not httpd.control_token:
-        print("Remote bind: POST /api/run and /api/probe are disabled until NORA_CONTROL_TOKEN is set.",
+        print("Remote bind: POST /api/* mutations are disabled until NORA_CONTROL_TOKEN is set.",
               flush=True)
     elif httpd.control_token:
         print("Mutations require header X-NORA-Token.", flush=True)
