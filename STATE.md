@@ -197,3 +197,24 @@ v2.6 OSM twin slice S1 (2026-12-15, branch build/osm-twin)
 - [ ] Full final suite and remote CI status must be checked on the exact branch head before merge. No field validation, no authenticated reviewer signatures, no commercial licence acquisition or live machinery integration.
 - [ ] Next: archive raw inputs by content identity, implement approved RoadSurf/FMI simulation adapter, licence-aware isolated workers, actual domain validation and controlled measured-outcome learning. See docs/SCIENCE-UPGRADE.md and docs/SCIENCE-BENCHMARKS.md.
 - [ ] GitHub repository descriptions/topics require an authenticated settings-write route; proposed metadata commands in docs/GITHUB-METADATA.md (not applied).
+
+## v3.1 research OS control plane (2026-12-19, branch build/science-verified-visual-engine, PR #47)
+
+- [x] `science/archive.py`: content-addressed evidence archive under `out/science/archive/sha256/`, E0-E5 tiers and `Claim` / `assess_claim`. Gated run packets archive provenance metadata by digest; `load_run` refuses a run when the archived blob is missing or tampered.
+- [x] `control/`: seven worker manifests and promotion stages (`data/workers.yaml`; only `evidence-connectors` is exposed, none approved), bounded `JobStore` / `JobRunner` (`out/control/jobs.json`, max 200 records, 8 pending, 4 KiB params, one active job), append-only `EventLog` (`out/control/events.jsonl`).
+- [x] `raven/`: six-question scientific critique of one stored run. Verdicts: refused, rejected, requires_independent_review, eligible_for_review. Never approves an operational decision.
+- [x] Web: POST `/api/run` and `/api/probe` need `X-NORA-Token` when bound outside loopback (`NORA_CONTROL_TOKEN`); GET `/api/jobs`, `/api/jobs/<id>`, `/api/events`; runs and probes create job and event records; 409 on a concurrent run, 429 on the pending limit.
+- [x] CLI: `nbd workers`, `nbd jobs list|show|run`, `nbd raven`. MCP stays at 37 tools after the FUSen union; RAVEN and control records are CLI/API surfaces.
+- [x] `docs/RESEARCH-OS.md`: blueprint component map with implemented, partial and planned status, plus ordered next increments.
+- [x] Merged branch state: 10 workflows and 37 MCP tools after the FUSen install union. G0-G6 gates unchanged.
+
+## v3.2 visual engine first slice (2026-12-19, branch build/science-verified-visual-engine, PR #47)
+
+- [x] `src/nbd/visual/`: strict `nbd.visual.scene.v1` contract from OSM twin output, deterministic palette SVG plate, GeoJSON for GIS and self-contained glTF 2.0 at Z=0 for 3D tools.
+- [x] Scientific kernel binding: scene bytes become `Evidence`, outputs are `Artifact` hashes, `verify_experiment` blocks `scene_replay`, `independent_visual_review` and `metric_unit_review`, `EvidenceArchive` stores scene bytes and `Claim` caps derived OSM scenes at E2 and synthetic scenes at E1. `operational_approved` and `review_eligible` stay false.
+- [x] `VisualStore`: writes `out/visual/<scene_id>/` (`scene.json`, `plate.svg`, `scene.gltf`, `scene.geojson`, `visual_manifest.json`); `verify()` rechecks file hashes, archive blob, kernel binding and claim; artifacts are gated by integrity.
+- [x] CLI: `nbd visual render --osm DIR [--scene-id ID]`, `nbd visual list`, `nbd visual verify ID`. Web: GET `/api/visual/scenes`, GET manifest and artifacts, POST `/api/visual/render` under the mutation guard and `RUN_LOCK`; new bounded `visual_render` job kind with event records.
+- [x] `Dockerfile` (multi-target `visual` and `api`, non-root, offline default) and `.dockerignore`; `docs/VISUAL-ENGINE.md` with contract, API, commands and boundaries.
+- [x] `src/nbd/data/workers.yaml`: added `visual-engine` worker plan, stage discovered. Docker binary is not installed here, so the images were not built or run.
+- [x] Checks 2026-12-19 offline: full test suite, `nbd demo all`, `evals.grade`, `evals.backtest` and MCP 37/37 all pass locally; focused visual tests pass (7 tests); compile check passes. Remote CI status on the pushed branch head is still pending.
+- [ ] Next visual work: render a real OSM Molde slice and inspect the SVG/glTF in QGIS and Blender, add time-indexed frames, add MapPackage/PMTiles layers, and execute the container worker with timeout and read-only input.
