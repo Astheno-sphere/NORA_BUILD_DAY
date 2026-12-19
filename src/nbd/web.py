@@ -6,6 +6,7 @@ Serves one self-contained console (HTML/CSS/JS from webui/) and a small JSON API
     GET  /api/health              quick health
     GET  /api/runs                recent workflow runs
     GET  /api/runs/<run_id>       one workflow run
+    GET  /api/twin/molde          OSM twin manifest+route+coastline (cache-labelled)
     POST /api/run                 {"demo": "<id>" | "all"} -> gated run(s)
     POST /api/probe               run all live source probes
     GET  /architecture            existing offline Archify diagram
@@ -134,6 +135,28 @@ class Handler(BaseHTTPRequestHandler):
                 self._error(404, "run not found")
             else:
                 self._json(run)
+            return
+
+
+        if path == "/api/twin/molde":
+            base = settings().out_dir / "osm" / "molde"
+            try:
+                manifest = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
+                route = json.loads((base / "route.geojson").read_text(encoding="utf-8"))
+                coast = json.loads((base / "coastline.json").read_text(encoding="utf-8"))
+                summary = json.loads((base / "route.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                self._json({"available": False, "place": "molde",
+                            "detail": "No twin artifact on disk. Build it with: nbd osm slice molde",
+                            "data_level": "unverified"}, 200)
+                return
+            keep = {k: manifest.get(k) for k in (
+                "place", "source", "source_timestamp_osm_base", "fetched_date", "licence",
+                "attribution", "view_bbox_wgs84", "nodes", "edges", "ferry_edges", "graph_hash")}
+            self._json({"available": True, "place": "molde", "data_level": "cache",
+                        "manifest": keep, "route": route, "coastline": coast,
+                        "route_summary": {k: summary.get(k) for k in
+                                          ("distance_m", "duration_s", "ferry_m", "from", "to")}})
             return
 
         if path == "/architecture":

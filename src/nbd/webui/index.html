@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="NORA Decision System control plane: architecture, connected tools, gated method workflows, scientific packet integrity, sensitivity surfaces and capability discovery.">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="dark">
   <title>NORA Decision System · Control Plane</title>
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/app.css">
@@ -33,46 +33,29 @@
   </header>
 
   <main id="main">
-    <section class="hero" id="top">
-      <div class="hero-backdrop" aria-hidden="true"></div>
-      <div class="wrap hero-grid">
-        <div class="hero-copy">
-          <p class="eyebrow"><span aria-hidden="true"></span>Decision engine · Problem-Solving Day · 16 Dec 2026</p>
-          <h1>Many tools.<br><em>One defended decision.</em></h1>
-          <p class="lede">Norwegian open data, forecasts, simulations and solvers, connected into one auditable pipeline. Seven method gates stand between a workflow and its brief. Passed gates do not establish operational safety or scientific validity.</p>
-          <div class="hero-actions">
-            <button class="btn btn-primary" id="run-all-btn" type="button"><span class="btn-label">Run all 9 workflows</span><span class="btn-arrow" aria-hidden="true">→</span></button>
+    <section class="cockpit" id="top" aria-label="Evidence cockpit">
+      <div class="wrap">
+        <div class="cockpit-head">
+          <div><p class="eyebrow"><span aria-hidden="true"></span>Evidence cockpit · dark-first · real artifacts only</p>
+          <h1>Workflow. Map. APIs. Comparison. Gates.</h1></div>
+          <div class="cockpit-actions">
+            <button class="btn btn-primary" id="run-all-btn" type="button"><span class="btn-label">Run all workflows</span><span class="btn-arrow" aria-hidden="true">→</span></button>
             <button class="btn btn-ghost" id="probe-hero-btn" type="button">Probe live sources</button>
           </div>
-          <dl class="hero-stats" aria-label="System at a glance">
-            <div><dt>Connected tools</dt><dd id="stat-tools">–</dd></div>
-            <div><dt>Architecture layers</dt><dd id="stat-layers">–</dd></div>
-            <div><dt>Decision workflows</dt><dd id="stat-workflows">–</dd></div>
-            <div><dt>MCP tools</dt><dd id="stat-mcp">–</dd></div>
-          </dl>
         </div>
-
-        <aside class="status-card" aria-label="System status">
-          <div class="status-top">
-            <span class="pulse-dot" aria-hidden="true"></span>
-            <span>System status</span>
-            <span class="status-tag" id="status-mode">Connecting</span>
-          </div>
-          <div class="status-metrics">
-            <div><span class="status-number" id="status-ready">–</span><span class="status-caption">tools ready now</span></div>
-            <div><span class="status-number" id="status-sources">–</span><span class="status-caption">data sources wired</span></div>
-          </div>
-          <ul class="status-list">
-            <li><span>Engine core</span><b class="ok">Ready</b></li>
-            <li><span>Open-data keys</span><b id="status-keys">…</b></li>
-            <li><span>Offline cache</span><b id="status-cache">…</b></li>
-            <li><span>Gate policy</span><b class="ok">G0–G6</b></li>
-          </ul>
-          <div class="status-flow" aria-hidden="true">
-            <span>L0</span><i></i><span>L1</span><i></i><span>L2</span><i></i><span>L3</span><i></i><span>L4</span><i></i><span>L5</span><i></i><span>L6</span>
-          </div>
-          <p class="status-foot">Every number is tied to its source and run. Each run labels every input as live, cached or synthetic.</p>
-        </aside>
+        <p class="prov-strip" id="prov-strip">Snapshot loading… every number below carries source · run · timestamp · live/cache/synthetic label.</p>
+        <div class="cockpit-grid">
+          <section class="cock-panel" aria-label="Workflows"><h2>Workflows <span id="cock-workflow-count"></span></h2><div id="cock-workflows" class="cock-workflows">Loading…</div></section>
+          <section class="cock-panel cock-map-panel" aria-label="OSM twin map"><h2>Molde twin · OSM route on graph edges</h2>
+            <canvas id="twin-canvas" width="640" height="300" role="img" aria-label="Molde coastline and Molde to Furneset ferry route drawn from OSM geometry"></canvas>
+            <p class="cock-prov" id="twin-prov">Twin artifact loading…</p></section>
+          <section class="cock-panel" aria-label="Latest run evidence"><h2>Latest run evidence</h2><div id="cock-evidence">No run yet in this out dir. Run a workflow; KPIs appear only after G0–G6 pass.</div></section>
+        </div>
+        <div class="cockpit-grid cock-second">
+          <section class="cock-panel" aria-label="API sources"><h2>API sources · configured ≠ probed</h2><div id="cock-apis">Loading…</div></section>
+          <section class="cock-panel" aria-label="Comparison"><h2>Comparison · sensitivity</h2><div id="cock-compare">Run a workflow to compare computed scenarios. No interpolation.</div></section>
+          <section class="cock-panel" aria-label="Gates and readiness"><h2>Gates G0–G6 · readiness</h2><div id="cock-gates">Loading…</div></section>
+        </div>
       </div>
     </section>
 
@@ -111,7 +94,7 @@
             <p class="eyebrow"><span aria-hidden="true"></span>Decision console</p>
             <h2>Run a workflow. Read the evidence.</h2>
           </div>
-          <p class="section-note">Pick one of nine workflows. Each run builds a Decision Card, checks G0–G6 and writes an offline brief.</p>
+          <p class="section-note">Pick a workflow. Each run builds a Decision Card, checks G0–G6 and writes an offline brief.</p>
         </div>
         <div class="workspace-grid">
           <div class="demos-panel">
@@ -175,7 +158,7 @@
         <div class="section-head">
           <div>
             <p class="eyebrow"><span aria-hidden="true"></span>Open data</p>
-            <h2>Nine sources with a fallback</h2>
+            <h2>Sources with a fallback</h2>
           </div>
           <button class="btn btn-outline" id="probe-btn" type="button">Probe live sources</button>
         </div>
@@ -191,7 +174,7 @@
         <img src="/assets/mark.svg" alt="" width="34" height="34">
         <div>
           <strong>NORA Decision System</strong>
-          <p>Independent student build for Problem-Solving Day, 16 December 2026, Oslo. Method demos, not company results.</p>
+          <p>Method demos, not company results. Passed gates do not establish operational safety or scientific validity.</p>
         </div>
       </div>
       <div class="footer-links">

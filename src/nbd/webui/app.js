@@ -86,36 +86,94 @@
     banner.innerHTML = `<div class="fatal" role="alert">Could not reach the engine API. Start the server with <code>nbd serve</code>, then reload this page. <br>${esc(err.message || err)}</div>`;
     main.prepend(banner);
     $('#mode-chip-text').textContent = 'Offline';
-    $('#status-mode').textContent = 'No API';
     syncControls();
     const runAllBtn = $('#run-all-btn');
     if (runAllBtn) runAllBtn.disabled = true;
   }
 
   // ------------------------------------------------------------------ health
+  function provLine(source, runId, when, level) {
+    return `<small>source: ${esc(source || 'unlabelled')} · run: ${esc(runId || '—')} · ${esc(when || 'no timestamp')} · <span class="label-chip is-${esc(level || 'unverified')}">${esc(INPUT_LEVEL_LABEL[level] || LEVEL_LABEL[level] || level || 'unverified')}</span></small>`;
+  }
   function renderHealth(data) {
     const h = data.health;
-    $('#stat-tools').textContent = h.tools_total;
-    $('#stat-layers').textContent = h.layers;
-    $('#stat-workflows').textContent = h.workflows;
-    $('#stat-mcp').textContent = h.mcp_tools;
-
+    const needs = data.sources.filter((x) => x.status === 'needs_key');
     const chip = $('#mode-chip');
     chip.classList.toggle('is-offline', !!h.offline);
-    chip.classList.toggle('is-online', !h.offline);
-    $('#mode-chip-text').textContent = h.offline ? 'Offline ready' : 'Live + fallback';
-    $('#status-mode').textContent = h.offline ? 'Offline mode' : 'Live + fallback';
-    $('#status-ready').textContent = h.tools_ready;
-    $('#status-sources').textContent = h.sources;
-
-    const needs = data.sources.filter((s) => s.status === 'needs_key');
-    const keys = $('#status-keys');
-    keys.textContent = needs.length ? `${needs.length} need keys` : 'All set';
-    keys.className = needs.length ? 'warn' : 'ok';
-    $('#status-cache').textContent = h.cache_files
-      ? `${h.cache_files} cached response${h.cache_files === 1 ? '' : 's'}`
-      : 'Empty · fallback on';
+    $('#mode-chip-text').textContent = h.offline ? 'Offline · fallback labelled' : 'Configured · not probed';
+    $('#prov-strip').textContent = `Snapshot ${data.generated_at || 'no timestamp'} · source: GET /api/system · tools configured ${h.tools_ready}/${h.tools_total} (configured \u2260 probed live) · ${needs.length} source(s) need keys: ${needs.map((x) => x.id).join(', ') || 'none'} · cache files ${h.cache_files} · workflows ${h.workflows} · MCP tools ${h.mcp_tools} · runs on disk ${h.runs}`;
+    $('#cock-workflow-count').textContent = `· ${h.workflows}`;
     $('#demo-count').textContent = `${h.workflows} workflows`;
+    renderCockpit();
+  }
+  function renderCockpit() {
+    const data = state.system; if (!data) return;
+    const h = data.health;
+    $('#cock-workflows').innerHTML = data.demos.map((d) => {
+      const rec = state.runsByDemo[d.id];
+      const badge = rec ? (rec.all_passed ? `${rec.checks_passed}/${rec.checks_total || 7} gates · ${esc(rec.data_level || '')}` : 'refused') : 'not run';
+      return `<button type="button" class="cock-wf${state.activeDemo === d.id ? ' is-active' : ''}" data-cock-run="${esc(d.id)}"><span>${esc(d.short)}<br><small>${esc(d.tool)}</small></span><small>${esc(badge)}<br>run \u2192</small></button>`;
+    }).join('');
+    $('#cock-apis').innerHTML = data.sources.map((src) => {
+      const probe = state.probes[src.probe];
+      const st = probe ? `${probe.status}${probe.ms ? ` · ${probe.ms} ms` : ''} · probed` : (src.status === 'connected' ? 'configured · not probed' : `needs ${src.missing} · fallback labelled`);
+      const lvl = probe?.status === 'ok' ? 'live' : src.status === 'connected' ? 'cache' : 'synthetic';
+      return `<div class="cock-row"><span>${esc(src.name)}<br><small>${esc(src.source)}</small></span><small>${esc(st)}<br><span class="label-chip is-${lvl}">${lvl === 'live' ? 'Live' : lvl === 'cache' ? 'Cache/configured' : 'Synthetic fallback'}</span></small></div>`;
+    }).join('') + `<p class="cock-note">Source: GET /api/system · snapshot ${esc(data.generated_at || '')} · probe button tests live endpoints; until then nothing here claims live.</p>`;
+    const run = state.currentRun;
+    const needs = data.sources.filter((x) => x.status === 'needs_key').length;
+    const gateChips = run?.checks?.length ? run.checks.map((c) => `<span class="gate-chip ${c.passed ? 'is-pass' : 'is-fail'}" title="${esc(c.label)}: ${esc(c.detail)}">${esc(c.id)} ${c.passed ? '\u2713' : '\u2715'}</span>`).join('') : '<span class="cock-note">No run yet — gates render from the run record, never all-green by construction.</span>';
+    $('#cock-gates').innerHTML = `<div class="gate-chips">${gateChips}</div>
+      <div class="cock-row"><span>Tools configured</span><small>${h.tools_ready}/${h.tools_total} · snapshot ${esc(data.generated_at || '')}</small></div>
+      <div class="cock-row"><span>Sources needing keys</span><small>${needs} of ${h.sources} · fallback is labelled, not hidden</small></div>
+      <div class="cock-row"><span>Cache</span><small>${h.cache_files} file(s) · empty cache \u2192 synthetic, labelled</small></div>
+      <div class="cock-row"><span>Operational approval</span><small>none · method evidence only</small></div>`;
+    if (!run) { $('#cock-evidence').innerHTML = 'No run yet in this out dir. Run a workflow; KPIs appear only after G0\u2013G6 pass.'; $('#cock-compare').textContent = 'Run a workflow to compare computed scenarios. No interpolation.'; return; }
+    if (!run.all_passed) {
+      $('#cock-evidence').innerHTML = `<p><strong>Refused — no KPIs shown.</strong></p><p class="cock-note">${esc(run.refused || '')}</p>${provLine(run.data_source, run.run_id, run.created, run.data_level)}`;
+      $('#cock-compare').textContent = 'Comparison withheld for a refused run.';
+      return;
+    }
+    $('#cock-evidence').innerHTML = `<p class="cock-note">${esc(run.company)} · ${esc(run.problem || '')}</p>` +
+      (run.kpis || []).slice(0, 4).map((k) => `<div class="cock-kpi"><span>${esc(k.key)}${provLine(k.source, k.run_id || run.run_id, run.created, run.data_level)}</span><b>${fmtValue(k.value)} ${esc(k.unit || '')}</b></div>`).join('') +
+      (run.data_inputs || []).slice(0, 3).map((i) => `<div class="cock-row"><span>${esc(i.label || i.key)}</span><small>${esc(i.source || '')} · ${esc(run.created || '')} <span class="label-chip is-${esc(i.level)}">${esc(INPUT_LEVEL_LABEL[i.level] || i.level)}</span></small></div>`).join('');
+    const surf = run.surface;
+    $('#cock-compare').innerHTML = surf?.rows?.length
+      ? `<p class="cock-note">${esc(surf.label || '')} · ${esc(surf.distinct_outcomes)} distinct outcomes · run ${esc(run.run_id)} · ${esc(run.created || '')} · <span class="label-chip is-${esc(run.data_level)}">${esc(LEVEL_LABEL[run.data_level] || run.data_level)}</span></p>` +
+        surf.rows.map((r) => `<div class="cock-row"><span>${fmtValue(r[surf.param])} ${esc(surf.unit || '')}</span><small>${esc(scenarioRow(surf, r))}</small></div>`).join('') +
+        '<p class="cock-note">Computed points only. No interpolation, no saving claim.</p>'
+      : 'No sensitivity surface on this run.';
+  }
+  async function renderTwin() {
+    const prov = $('#twin-prov');
+    try {
+      const res = await fetch('/api/twin/molde'); const t = await res.json();
+      if (!t.available) { prov.textContent = `${t.detail} · label: unverified until built`; return; }
+      const m = t.manifest;
+      prov.innerHTML = `source: ${esc(m.source)} · OSM snapshot ${esc(m.source_timestamp_osm_base)} · fetched ${esc(m.fetched_date)} · graph ${esc(String(m.graph_hash).slice(0, 12))}\u2026 · ${esc(m.edges)} edges / ${esc(m.nodes)} nodes / ${esc(m.ferry_edges)} ferry · route ${(t.route_summary.distance_m / 1000).toFixed(2)} km · ${esc(m.licence)} ${esc(m.attribution)} · <span class="label-chip is-cache">Cache</span> scenario time, not a measured trip<br>route summary: ${(t.route_summary.distance_m/1000).toFixed(2)} km · ${(t.route_summary.duration_s/60).toFixed(1)} min scenario (drive+wait+ferry) · ferry ${(t.route_summary.ferry_m/1000).toFixed(2)} km on OSM way · wait = interval/2 assumption, timetable not connected`;
+      const cv = $('#twin-canvas'), ctx = cv.getContext('2d');
+      const [x0, y0, x1, y1] = m.view_bbox_wgs84;
+      const px = (lon) => (lon - x0) / (x1 - x0) * cv.width;
+      const py = (lat) => cv.height - (lat - y0) / (y1 - y0) * cv.height;
+      ctx.fillStyle = '#081019'; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.strokeStyle = 'rgba(125,184,232,.55)'; ctx.lineWidth = 1;
+      (t.coastline || []).forEach((w) => { ctx.beginPath(); (w.coords || []).forEach((c, i) => i ? ctx.lineTo(px(c[0]), py(c[1])) : ctx.moveTo(px(c[0]), py(c[1]))); ctx.stroke(); });
+      (t.route.features || []).forEach((f) => {
+        const ferry = String(f.properties?.role || '').includes('ferry');
+        ctx.strokeStyle = ferry ? '#e0a458' : '#5fc98d'; ctx.lineWidth = ferry ? 3 : 2.5;
+        const lines = f.geometry?.type === 'MultiLineString' ? f.geometry.coordinates
+          : f.geometry?.type === 'LineString' ? [f.geometry.coordinates] : [];
+        lines.forEach((line) => { ctx.beginPath();
+          line.forEach((c, i) => i ? ctx.lineTo(px(c[0]), py(c[1])) : ctx.moveTo(px(c[0]), py(c[1]))); ctx.stroke(); });
+      });
+      ctx.font = '12px monospace';
+      (t.route.features || []).filter((f) => f.geometry?.type === 'Point').forEach((f) => {
+        const c = f.geometry.coordinates;
+        ctx.fillStyle = '#eef2f7'; ctx.beginPath(); ctx.arc(px(c[0]), py(c[1]), 4, 0, 7); ctx.fill();
+        ctx.fillText(f.properties?.name || f.properties?.role || '', Math.min(px(c[0]) + 8, cv.width - 90), py(c[1]) - 8);
+      });
+      ctx.fillStyle = '#e0a458'; ctx.fillText('ferry leg on OSM geometry', 12, cv.height - 12);
+    } catch (err) { prov.textContent = `Twin unavailable: ${err.message} · label: unverified`; }
   }
 
   // -------------------------------------------------------------- architecture
@@ -505,6 +563,7 @@
     const card = (k, index) => `<div class="kpi${index >= 6 ? ' is-extra' : ''}"${index >= 6 ? ' hidden' : ''}>
       <span class="kpi-key">${esc(k.key)}</span>
       <span class="kpi-value">${fmtValue(k.value)}${k.unit && k.unit !== 'value' ? ` <small>${esc(k.unit)}</small>` : ''}</span>
+      <span class="kpi-prov">${provLine(k.source, k.run_id || run.run_id, run.created, run.data_level)}</span>
     </div>`;
     const toggle = kpis.length > 6 ? `<button type="button" class="link-btn" data-show-all-kpis aria-expanded="false">Show all ${kpis.length} KPIs</button>` : '';
     return `<div class="run-section">
@@ -519,7 +578,7 @@
     if (!inputs.length) return '';
     const real = inputs.filter((i) => i.level === 'live' || i.level === 'cache').length;
     const rows = inputs.map((i) => {
-      const meta = [i.source, i.rows ? `${Number(i.rows).toLocaleString('en-US')} rows` : '', i.note]
+      const meta = [i.source, run.created, i.rows ? `${Number(i.rows).toLocaleString('en-US')} rows` : '', i.note]
         .filter(Boolean).join(' · ');
       return `<li class="data-input">
         <span class="input-level is-${esc(i.level)}">${esc(INPUT_LEVEL_LABEL[i.level] || i.level)}</span>
@@ -623,7 +682,7 @@
       if (!res.ok) throw new Error(data.error || `Probe failed with HTTP ${res.status}`);
       state.probes = {};
       data.results.forEach((r) => { state.probes[r.probe] = r; });
-      renderSources();
+      renderSources(); renderCockpit();
       const ok = data.results.filter((r) => r.status === 'ok').length;
       const skipped = data.results.filter((r) => r.status === 'skipped').length;
       const failed = data.results.filter((r) => r.status === 'fail').length;
@@ -686,7 +745,7 @@
       state.runRecords[demoId] = run;
       state.runsByDemo[demoId] = summaryOf(run);
       state.currentRun = run;
-      renderInspector(run);
+      renderInspector(run); renderCockpit();
       markActiveCard(demoId);
       updateDemoCard(demoId, state.runsByDemo[demoId]);
     } catch (err) {
@@ -731,6 +790,7 @@
         }
       }
       if (state.currentRun) renderInspector(state.currentRun);
+      renderCockpit();
     } finally {
       state.busy = false;
       setBusyUi(false);
@@ -763,6 +823,7 @@
         if (selected) updateScenario(Number(selected.dataset.scenario));
       }
     });
+    $('#cock-workflows').addEventListener('click', (e) => { const b = e.target.closest('[data-cock-run]'); if (b) runDemo(b.dataset.cockRun); });
     $('#probe-btn').addEventListener('click', probeSources);
     $('#probe-hero-btn').addEventListener('click', probeSources);
     $('#pipeline').addEventListener('click', (e) => {
@@ -829,6 +890,7 @@
       } else {
         renderInspectorIdle();
       }
+      renderTwin();
       syncControls();
     } catch (err) {
       showFatal(err);
