@@ -183,3 +183,17 @@ v2.6 OSM twin slice S1 (2026-12-15, branch build/osm-twin)
 - [x] Checks: OSM tests pass; replay produces identical graph, state and SVG bytes
 - [ ] Open: PBF ingest (naive pyosmium over 247 MB Vestlandet PBF exceeded 180 s), route p95 on county
       graph, real water mask, Entur ferry timetable, NVDB reference join, workflow integration
+
+## v3 scientific execution and visual workbench (2026-12-18, review branch)
+
+- [x] Issue #46: science kernel, capability discovery, winter evidence and workflow integrity.
+- [x] Immutable manifest, strict canonical JSON, provenance metadata and output artifact hashes; publication record bound in the scientific packet. No operational approval. Authenticated review and raw input replay remain open.
+- [x] 29 curated capabilities, 3 implemented read-only connectors and 6 additional MCP tools (36 total). Offline and fixture/protocol tests; live provider tests not attempted here.
+- [x] Refused runs do not emit candidate artifacts; legacy refused artifacts blocked over HTTP; tampered summary, data provenance, science status and output bytes quarantined.
+- [x] Winter synthetic salting scenario no longer claims verified savings; paired observed-study screen is review-only. Route checks require complete service, shift feasibility and truthful priority coverage. Original 260 km fixture explicitly abstains; separate 340 km benchmark preserves unchanged gate thresholds.
+- [x] Glitre benchmark revised to prior-winter calibration and untouched holdout with daily causality. Empirical coverage is not physical or distribution-free certification.
+- [x] Interactive capability search, evidence inspector, computed sensitivity comparison, explicit abstentions and winter test scenario selector. Updated README and Mermaid source architecture; older generated Archify graphics still represent prior design.
+- [x] Focused science/Whisperer checks passed (59 and 32 overlapping tests), winter + Glitre + nine-workflow backtest gate passed (7 targeted tests), Node UI interaction tests passed (4). Browser smoke opt-in only; local browser binary missing.
+- [ ] Full final suite and remote CI status must be checked on the exact branch head before merge. No field validation, no authenticated reviewer signatures, no commercial licence acquisition or live machinery integration.
+- [ ] Next: archive raw inputs by content identity, implement approved RoadSurf/FMI simulation adapter, licence-aware isolated workers, actual domain validation and controlled measured-outcome learning. See docs/SCIENCE-UPGRADE.md and docs/SCIENCE-BENCHMARKS.md.
+- [ ] GitHub repository descriptions/topics require an authenticated settings-write route; proposed metadata commands in docs/GITHUB-METADATA.md (not applied).

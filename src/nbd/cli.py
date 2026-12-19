@@ -290,7 +290,28 @@ def main(argv: list[str] | None = None) -> int:
     do.add_argument("--counterfactual", type=float); do.add_argument("--note", default="")
     sub.add_parser("osm", help="OSM digital twin slice commands")
     sub.add_parser("prefetch"); sub.add_parser("sources"); sub.add_parser("pull-data")
+    cap = sub.add_parser("capabilities", help="Search curated scientific tool and API candidates")
+    cap.add_argument("query", nargs="?", default="")
+    cap.add_argument("--executable", action="store_true")
+    cap.add_argument("--limit", type=int, default=50)
+    verify = sub.add_parser("verify-run", help="Recheck a stored scientific run's output hashes")
+    verify.add_argument("run_id")
     a = p.parse_args(argv)
+    if a.cmd == "capabilities":
+        from .capabilities import search_capabilities
+        print(json.dumps([item.as_dict() for item in search_capabilities(
+            a.query, limit=a.limit, executable_only=a.executable)], indent=2, ensure_ascii=False))
+        return 0
+    if a.cmd == "verify-run":
+        from .system import load_run
+        run = load_run(a.run_id)
+        if run is None:
+            print(json.dumps({"error": "run not found"}))
+            return 1
+        integrity = run.get("science_integrity")
+        print(json.dumps({"claim_scope": run["claim_scope"], "operational_approved": False,
+                          "science": run.get("science"), "integrity": integrity}, indent=2))
+        return 0 if integrity and integrity.get("integrity_passed") else 1
     if a.cmd == "demo":
         return cmd_demo(a.names)
     if a.cmd == "companies":
