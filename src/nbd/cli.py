@@ -9,6 +9,11 @@
     nbd contracts          data contracts, Parquet snapshots and drift alerts
     nbd backtest           last-winter regret and calibration evals (CI gate)
     nbd decision list|record|outcome   decision ledger and measured regret
+    nbd capabilities [query]           search the curated capability registry
+    nbd verify-run RUN_ID              recheck stored scientific packet hashes
+    nbd workers [ID]                   worker and runtime manifests with promotion stage
+    nbd jobs list|show|run             bounded control-plane job records and execution
+    nbd raven RUN_ID                   scientific critique of one stored run
     nbd osm fetch|slice    cached real OSM Molde extract, graph, route, state and SVG plates
     nbd serve              open the local control plane on http://127.0.0.1:3000
 """
@@ -261,6 +266,74 @@ def cmd_serve(host: str, port: int) -> int:
     return 0
 
 
+def cmd_workers(worker_id: str | None, as_json: bool) -> int:
+    from .control import get_worker, list_workers
+    if worker_id:
+        try:
+            worker = get_worker(worker_id)
+        except ValueError as exc:
+            print(str(exc))
+            return 2
+        print(json.dumps(worker.as_dict(), indent=2))
+        return 0
+    workers = list_workers()
+    if as_json:
+        print(json.dumps(workers, indent=2))
+    else:
+        for worker in workers:
+            print(f"{worker['id']:20s} {worker['stage']:24s} {worker['runtime']}")
+    return 0
+
+
+def cmd_jobs(args) -> int:
+    from .config import settings
+    from .control import JobLimitError, JobRunner, JobStore
+    store = JobStore(settings().out_dir / "control" / "jobs.json")
+    if args.jobs_cmd == "list":
+        try:
+            jobs = store.list(args.limit)
+        except (OSError, ValueError) as exc:
+            print(json.dumps({"error": str(exc)}))
+            return 1
+        if args.json_out:
+            print(json.dumps(jobs, indent=2))
+        else:
+            for job in jobs:
+                print(f"{job['job_id']} {job['kind']:12s} {job['status']:9s} run={job.get('run_id') or '-'}")
+        return 0
+    if args.jobs_cmd == "show":
+        job = store.get(args.job_id)
+        if job is None:
+            print(json.dumps({"error": "job not found"}))
+            return 1
+        print(json.dumps(job, indent=2))
+        return 0
+    if args.jobs_cmd == "run":
+        runner = JobRunner()
+        try:
+            job = runner.submit_and_execute("workflow_run", {"demo": args.demo}, actor="cli")
+        except (JobLimitError, ValueError) as exc:
+            print(json.dumps({"error": str(exc)}))
+            return 2
+        print(json.dumps(job, indent=2))
+        return 0 if job.get("status") == "succeeded" else 1
+    return 2
+
+
+def cmd_raven(run_id: str, as_json: bool) -> int:
+    from .raven import review_run
+    from .system import load_run
+    record = load_run(run_id)
+    review = review_run(record, run_id=run_id)
+    if as_json:
+        print(json.dumps(review, indent=2, ensure_ascii=False))
+    else:
+        print(f"run {run_id}: {review['verdict']} (operational approval: false)")
+        for finding in review["findings"]:
+            print(f"  {finding['status']:7s} {finding['question']}: {finding['detail']}")
+    return 0 if record is not None else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.ERROR)
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -296,6 +369,21 @@ def main(argv: list[str] | None = None) -> int:
     cap.add_argument("--limit", type=int, default=50)
     verify = sub.add_parser("verify-run", help="Recheck a stored scientific run's output hashes")
     verify.add_argument("run_id")
+    wk = sub.add_parser("workers", help="Worker and runtime manifests with promotion stage")
+    wk.add_argument("worker_id", nargs="?")
+    wk.add_argument("--json", action="store_true", dest="json_out")
+    jr = sub.add_parser("jobs", help="Bounded control-plane jobs")
+    jsub = jr.add_subparsers(dest="jobs_cmd", required=True)
+    jl = jsub.add_parser("list")
+    jl.add_argument("--limit", type=int, default=20)
+    jl.add_argument("--json", action="store_true", dest="json_out")
+    js = jsub.add_parser("show")
+    js.add_argument("job_id")
+    jrun = jsub.add_parser("run")
+    jrun.add_argument("demo")
+    rv = sub.add_parser("raven", help="Scientific critique of one stored run")
+    rv.add_argument("run_id")
+    rv.add_argument("--json", action="store_true", dest="json_out")
     a = p.parse_args(argv)
     if a.cmd == "capabilities":
         from .capabilities import search_capabilities
@@ -334,6 +422,12 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_decision(a)
     if a.cmd == "serve":
         return cmd_serve(a.host, a.port)
+    if a.cmd == "workers":
+        return cmd_workers(a.worker_id, a.json_out)
+    if a.cmd == "jobs":
+        return cmd_jobs(a)
+    if a.cmd == "raven":
+        return cmd_raven(a.run_id, a.json_out)
     for name, meta in REGISTRY.items():
         print(f"{name:18s} {meta['source']}" + (f"  needs {meta['key']}" if meta["key"] else ""))
     return 0

@@ -18,8 +18,10 @@ the page itself. Bind to 127.0.0.1 by default; use --host 0.0.0.0 for a VM.
 
 from __future__ import annotations
 
+import hmac
 import json
 import mimetypes
+import os
 import re
 import threading
 from datetime import datetime, timezone
@@ -30,6 +32,7 @@ from urllib.parse import unquote, urlparse
 from . import system
 from .config import settings
 from .connectors import probes
+from .control import EventLog, JobLimitError, JobRunner, JobStore
 from .solutions import SOLUTIONS
 
 WEBUI = Path(__file__).resolve().parent / "webui"
@@ -104,6 +107,13 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("request body must be a JSON object")
         return data
 
+    def _authorized(self) -> bool:
+        token = getattr(self.server, "control_token", "")
+        if token:
+            supplied = self.headers.get("X-NORA-Token", "")
+            return hmac.compare_digest(supplied.encode("utf-8"), token.encode("utf-8"))
+        return not getattr(self.server, "remote_bind", False)
+
     @staticmethod
     def _within(base: Path, rel: str) -> Path | None:
         try:
@@ -134,6 +144,35 @@ class Handler(BaseHTTPRequestHandler):
                 self._error(404, "run not found")
             else:
                 self._json(run)
+            return
+
+        if path == "/api/jobs":
+            try:
+                jobs = JobStore(settings().out_dir / "control" / "jobs.json").list(50)
+            except (OSError, ValueError) as exc:
+                self._error(500, str(exc))
+                return
+            self._json({"jobs": jobs})
+            return
+        m = re.fullmatch(r"/api/jobs/([A-Za-z0-9_-]+)", path)
+        if m:
+            try:
+                job = JobStore(settings().out_dir / "control" / "jobs.json").get(m.group(1))
+            except (OSError, ValueError) as exc:
+                self._error(500, str(exc))
+                return
+            if job is None:
+                self._error(404, "job not found")
+            else:
+                self._json(job)
+            return
+        if path == "/api/events":
+            try:
+                events = EventLog(settings().out_dir / "control" / "events.jsonl").tail(100)
+            except (OSError, ValueError) as exc:
+                self._error(500, str(exc))
+                return
+            self._json({"events": events})
             return
 
         if path == "/architecture":
@@ -198,6 +237,9 @@ class Handler(BaseHTTPRequestHandler):
     # --------------------------------------------------------------- POST
     def do_POST(self):
         path = urlparse(self.path).path
+        if not self._authorized():
+            self._error(403, "mutation requires X-NORA-Token when the server is not bound to loopback")
+            return
         try:
             payload = self._read_json()
         except ValueError as exc:
@@ -217,24 +259,44 @@ class Handler(BaseHTTPRequestHandler):
             if params is not None and (not isinstance(params, dict) or demo == "all"):
                 self._error(400, "params must be an object for one workflow")
                 return
-            try:
-                with RUN_LOCK:
-                    runs = [system.run_workflow(name, params=params) for name in targets]
-            except Exception as exc:  # solver/runtime error: report it, do not leave a partial report
-                self._error(500, f"{type(exc).__name__}: {exc}")
+            if not RUN_LOCK.acquire(blocking=False):
+                self._error(409, "another run is in progress")
                 return
-            self._json({"runs": runs, "latest": runs[-1]})
+            try:
+                runner = JobRunner()
+                try:
+                    job = runner.submit_and_execute("workflow_run", {"demo": demo, "params": params},
+                                                   actor="web")
+                except JobLimitError as exc:
+                    self._error(429, str(exc))
+                    return
+                if job.get("status") == "failed":
+                    self._error(500, str(job.get("error") or "workflow job failed"))
+                    return
+                summaries = job.get("result", {}).get("runs", [])
+                runs = [system.load_run(item["run_id"]) or item
+                        for item in summaries if isinstance(item, dict) and item.get("run_id")]
+                self._json({"runs": runs, "latest": runs[-1] if runs else None, "job": job})
+            except ValueError as exc:
+                self._error(400, str(exc))
+            finally:
+                RUN_LOCK.release()
             return
 
         if path == "/api/probe":
+            runner = JobRunner()
             try:
-                results = probes.run_all()
-            except Exception as exc:
-                self._error(500, f"{type(exc).__name__}: {exc}")
+                job = runner.submit_and_execute("probe", {}, actor="web")
+            except JobLimitError as exc:
+                self._error(429, str(exc))
+                return
+            if job.get("status") == "failed":
+                self._error(500, str(job.get("error") or "probe job failed"))
                 return
             self._json({
-                "results": results,
-                "when": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+                "results": job.get("result", {}).get("results", []),
+                "when": job.get("finished") or datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+                "job": job,
             })
             return
 
@@ -244,10 +306,17 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    remote_bind = False
+    control_token = ""
 
 
-def make_server(host: str = "127.0.0.1", port: int = 3000) -> Server:
-    return Server((host, port), Handler)
+def make_server(host: str = "127.0.0.1", port: int = 3000,
+                control_token: str | None = None) -> Server:
+    server = Server((host, port), Handler)
+    server.remote_bind = host not in ("127.0.0.1", "localhost", "::1")
+    token = os.getenv("NORA_CONTROL_TOKEN", "") if control_token is None else control_token
+    server.control_token = (token or "").strip()
+    return server
 
 
 def serve(host: str = "127.0.0.1", port: int = 3000) -> None:
@@ -256,6 +325,11 @@ def serve(host: str = "127.0.0.1", port: int = 3000) -> None:
     actual = httpd.server_address[1]
     print(f"NORA Decision Console  http://{shown}:{actual}", flush=True)
     print(f"Architecture diagram   http://{shown}:{actual}/architecture", flush=True)
+    if httpd.remote_bind and not httpd.control_token:
+        print("Remote bind: POST /api/run and /api/probe are disabled until NORA_CONTROL_TOKEN is set.",
+              flush=True)
+    elif httpd.control_token:
+        print("Mutations require header X-NORA-Token.", flush=True)
     print("Press Ctrl+C to stop.", flush=True)
     try:
         httpd.serve_forever()
