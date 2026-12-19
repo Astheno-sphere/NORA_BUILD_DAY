@@ -1,0 +1,88 @@
+workers:
+  - id: evidence-connectors
+    name: Evidence connectors
+    runtime: python:3.12
+    isolation: process
+    network: allowlist
+    licensed: false
+    platform: any
+    capabilities:
+      - met.locationforecast
+      - nvdb.road_objects
+      - crossref.works
+    timeout_s: 30
+    max_concurrency: 1
+    stage: exposed
+    notes: Fixed-origin read-only adapters. Fixture tests pass. Live provider validation is not done. No write access.
+  - id: optimisation
+    name: Numerical optimisation
+    runtime: python:3.12+highs
+    isolation: process
+    network: none
+    licensed: false
+    platform: any
+    capabilities:
+      - highs
+      - or-tools
+      - scip
+    timeout_s: 60
+    max_concurrency: 1
+    stage: discovered
+    notes: scipy HiGHS and OR-Tools run inside existing engines. No isolated worker or job submission is wired yet.
+  - id: geospatial
+    name: Geospatial worker
+    runtime: container:qgis-postgis
+    isolation: container
+    network: none
+    licensed: false
+    platform: linux
+    capabilities:
+      - qgis
+      - geonorge.catalogue
+    timeout_s: 120
+    max_concurrency: 1
+    stage: discovered
+    notes: QGIS, GDAL and PostGIS image is not built. OSM twin runs in the Python process today.
+  - id: physics
+    name: Physical simulation
+    runtime: container:roadsurf
+    isolation: container
+    network: none
+    licensed: false
+    platform: linux
+    capabilities:
+      - roadsurf
+      - openfoam
+      - openfast
+    timeout_s: 300
+    max_concurrency: 1
+    stage: discovered
+    notes: RoadSurf and FMI adapter not installed or calibrated. No physical simulation is claimed.
+  - id: cad
+    name: Licensed CAD worker
+    runtime: windows:rhino-compute
+    isolation: remote
+    network: provider
+    licensed: true
+    platform: windows
+    capabilities:
+      - rhino.compute
+      - blender
+      - ifcopenshell
+    timeout_s: 120
+    max_concurrency: 1
+    stage: discovered
+    notes: Needs licence review and an authorised worker. No remote geometry call is exposed.
+  - id: documents
+    name: Document extraction
+    runtime: python:3.12+docling
+    isolation: process
+    network: none
+    licensed: false
+    platform: any
+    capabilities:
+      - docling
+    timeout_s: 120
+    max_concurrency: 1
+    stage: discovered
+    notes: Manual and regulation extraction is not implemented. No document pipeline runs.
