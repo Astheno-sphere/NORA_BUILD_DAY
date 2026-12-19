@@ -23,12 +23,13 @@ Overall: 6.5/10 as a build-day prototype, 3.5/10 as production infrastructure,
 than it is. Four of six companies still depend on synthetic internal data.
 Keep the synthetic labels loud.
 
-OSM slice S1 (2026-12-15, branch `build/osm-twin`) is built beside the gates.
+OSM slice S2 (2026-12-15, branch `build/osm-twin`) is built beside the gates.
 It extracts a real dated Overpass graph for Molde, routes Molde centre to the
 Furneset ferry terminal over OSM road and ferry ways, writes transient state
-rows and renders two SVG plates. It is not wired into `vegvesen_winter` and it
-is not company evidence. PBF ingest, Entur timetable join and a water mask stay
-open. See [docs/OSM-TWIN.md](OSM-TWIN.md).
+rows and renders two SVG plates. PBF ingest, an Entur timetable join and a
+buffered OSM bay mask are built. A trial `vegvesen_winter --osm` run passes 7/7
+gates with the graph as a `cache` input. The flag is off by default. It is not
+company evidence. See [docs/OSM-TWIN.md](OSM-TWIN.md).
 
 ## Implementation status (2026-12-15)
 
@@ -134,8 +135,8 @@ its own label, synthetic fallback and fallback test.
    through the same gated runner. Update the MCP count from 25 to 30.
 3. Hourly traffic gate check. Add it only if Trafikkdata is wired to a workflow
    and it has its own label, synthetic fallback and fallback test. If not, park it.
-4. OSM roads. Park it. A road-graph join is pilot work. Do not change routing the
-   night before the event.
+4. OSM roads. The slice and trial workflow flag are built. Keep the flag off by
+   default. Do not change default routing the night before the event.
 5. Review commit `042ea26` and CI. Check the 540 and 570 join, fallback labels and
    tests. Confirm all CI checks pass.
 6. Offline rehearsal. Run `pytest -q` and `NBD_OFFLINE=1 nbd demo all`. Run
@@ -207,9 +208,10 @@ it now is architecture cosplay.
 
 ## Parking lot
 
-- OSM road graph join: slice S1 exists on `build/osm-twin` (Molde graph, route, transient state, plates).
-  Pilot work still open: PBF ingest, NVDB reference matching, Entur ferry timetable and workflow integration.
-  See [docs/OSM-TWIN.md](OSM-TWIN.md).
+- OSM road graph join: slice S2 exists on `build/osm-twin` (Molde graph, PBF ingest,
+  Entur join, bay mask, transient state, plates, trial `vegvesen_winter --osm`).
+  Pilot work still open: NVDB reference matching, live Entur check, real water polygon
+  and turn-by-turn VRP routing. See [docs/OSM-TWIN.md](OSM-TWIN.md).
 - Hourly traffic join: parked. The connector exists, but it has no synthetic
   fallback, no workflow join and no fallback test yet.
 - Production infrastructure: only when a company pays.

@@ -106,13 +106,17 @@ A real OpenStreetMap slice for Molde and Furneset sits beside the gated workflow
 
 ```bash
 nbd osm fetch              # cache the dated Overpass extract and metadata
+nbd osm pbf --pbf FILE     # ingest a Geofabrik PBF into the same cache
 nbd osm slice              # graph, A* route, transient state, SVG plates -> out/osm/molde/
+nbd workflow vegvesen_winter --osm   # trial workflow on the OSM graph
 ```
 
 It builds a 7,530-edge graph, routes Molde centre to the Furneset ferry terminal over
-road edges and the OSM ferry way, writes 30 s state rows and renders two deterministic
-plates with ODbL attribution. It is a scenario estimate on real OSM geometry, not
-company evidence. Plan, provenance and open gaps: [docs/OSM-TWIN.md](docs/OSM-TWIN.md).
+road edges and the OSM ferry way, joins the next Entur departure after quay arrival,
+adds a buffered OSM bay mask, writes 30 s state rows and renders two deterministic
+plates with ODbL attribution. The `--osm` workflow flag is off by default. It is a
+scenario estimate on real OSM geometry, not company evidence. Plan, provenance and
+open gaps: [docs/OSM-TWIN.md](docs/OSM-TWIN.md).
 
 ## Use it from Claude (MCP)
 

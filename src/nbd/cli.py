@@ -170,14 +170,21 @@ def cmd_system(as_json: bool) -> int:
     return 0
 
 
-def cmd_workflow(names: list[str], as_json: bool) -> int:
+def cmd_workflow(names: list[str], as_json: bool, osm: bool = False,
+                 osm_graph: str = "out/osm/molde/graph.parquet",
+                 osm_manifest: str = "out/osm/molde/manifest.json") -> int:
     from . import system
     targets = list(SOLUTIONS) if names in ([], ["all"]) else names
     for n in targets:
         if n not in SOLUTIONS:
             print(f"unknown workflow {n}; choose from {', '.join(SOLUTIONS)}")
             return 2
-    records = [system.run_workflow(n) for n in targets]
+    if osm and any(n != "vegvesen_winter" for n in targets):
+        print("--osm is only valid for vegvesen_winter")
+        return 2
+    params = ({"use_osm": True, "osm_graph_path": osm_graph, "osm_manifest_path": osm_manifest}
+              if osm else None)
+    records = [system.run_workflow(n, params=params) for n in targets]
     if as_json:
         print(json.dumps(records if len(records) != 1 else records[0], indent=2, ensure_ascii=False))
     else:
@@ -274,6 +281,9 @@ def main(argv: list[str] | None = None) -> int:
     pr = sub.add_parser("probe"); pr.add_argument("--md")
     sy = sub.add_parser("system"); sy.add_argument("--json", action="store_true", dest="json_out")
     wf = sub.add_parser("workflow"); wf.add_argument("names", nargs="*"); wf.add_argument("--json", action="store_true", dest="json_out")
+    wf.add_argument("--osm", action="store_true", help="use the OSM graph for vegvesen_winter")
+    wf.add_argument("--osm-graph", default="out/osm/molde/graph.parquet")
+    wf.add_argument("--osm-manifest", default="out/osm/molde/manifest.json")
     sv = sub.add_parser("serve"); sv.add_argument("--host", default="127.0.0.1"); sv.add_argument("--port", type=int, default=3000)
     co_p = sub.add_parser("contracts"); co_p.add_argument("--json", action="store_true", dest="json_out")
     bt = sub.add_parser("backtest"); bt.add_argument("--json", action="store_true", dest="json_out")
@@ -325,7 +335,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "system":
         return cmd_system(a.json_out)
     if a.cmd == "workflow":
-        return cmd_workflow(a.names, a.json_out)
+        return cmd_workflow(a.names, a.json_out, a.osm, a.osm_graph, a.osm_manifest)
     if a.cmd == "contracts":
         return cmd_contracts(a.json_out)
     if a.cmd == "backtest":
