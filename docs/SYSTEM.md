@@ -219,7 +219,7 @@ nbd serve --host 0.0.0.0 --port 3000
 
 ## MCP run gateway
 
-`nbd-mcp` exposes 31 tools over stdio. Five tools wrap the gated runner:
+`nbd-mcp` exposes 37 tools over stdio. Five tools wrap the gated runner:
 `run_workflow(demo, params)`, `get_run(run_id)`, `list_runs(limit)`,
 `compare_runs(run_id_a, run_id_b)` and `explain_kpi(run_id, kpi)`.
 Each returns `run_id` and provenance (`data_level`, `data_source`, `data_inputs`).

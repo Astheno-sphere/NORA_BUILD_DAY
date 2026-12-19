@@ -25,6 +25,15 @@ def test_backtest_gate_passes_and_publishes_report(tmp_path, monkeypatch):
         assert rec["regret"] >= 0
         assert rec["calibration"]["metric"]
         assert rec["calibration"]["passed"], (name, rec["calibration"])
+        if name == "vegvesen_winter":
+            assert rec["scenario"]["shift_km"] == 340.0
+            assert rec["status"] == "evaluated"
+            adversary = rec["legacy_scenario"]
+            assert adversary["scenario"]["shift_km"] == 260.0
+            assert adversary["status"] == "abstain"
+            assert adversary["chosen_value"] is None and adversary["regret"] is None
+            assert adversary["calibration"]["passed"] is False
+    assert "Winter legacy scenario (260 km shift): abstain" in (tmp_path / "evals" / "backtest.md").read_text()
 
 
 def test_eval_gate_refuses_regression_and_missing_workflow():

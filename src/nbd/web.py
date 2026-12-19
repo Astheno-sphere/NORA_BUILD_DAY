@@ -6,6 +6,7 @@ Serves one self-contained console (HTML/CSS/JS from webui/) and a small JSON API
     GET  /api/health              quick health
     GET  /api/runs                recent workflow runs
     GET  /api/runs/<run_id>       one workflow run
+    GET  /api/twin/molde          OSM twin manifest+route+coastline (cache-labelled)
     POST /api/run                 {"demo": "<id>" | "all"} -> gated run(s)
     POST /api/probe               run all live source probes
     GET  /architecture            existing offline Archify diagram
@@ -93,7 +94,7 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0") or 0)
         except ValueError:
             raise ValueError("invalid Content-Length")
-        if length > 1_000_000:
+        if length < 0 or length > 1_000_000:
             raise ValueError("request body too large")
         raw = self.rfile.read(length) if length else b"{}"
         try:
@@ -136,6 +137,28 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(run)
             return
 
+
+        if path == "/api/twin/molde":
+            base = settings().out_dir / "osm" / "molde"
+            try:
+                manifest = json.loads((base / "manifest.json").read_text(encoding="utf-8"))
+                route = json.loads((base / "route.geojson").read_text(encoding="utf-8"))
+                coast = json.loads((base / "coastline.json").read_text(encoding="utf-8"))
+                summary = json.loads((base / "route.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                self._json({"available": False, "place": "molde",
+                            "detail": "No twin artifact on disk. Build it with: nbd osm slice molde",
+                            "data_level": "unverified"}, 200)
+                return
+            keep = {k: manifest.get(k) for k in (
+                "place", "source", "source_timestamp_osm_base", "fetched_date", "licence",
+                "attribution", "view_bbox_wgs84", "nodes", "edges", "ferry_edges", "graph_hash")}
+            self._json({"available": True, "place": "molde", "data_level": "cache",
+                        "manifest": keep, "route": route, "coastline": coast,
+                        "route_summary": {k: summary.get(k) for k in
+                                          ("distance_m", "duration_s", "ferry_m", "from", "to")}})
+            return
+
         if path == "/architecture":
             self._file(system._project_base() / "docs" / "architecture.html")
             return
@@ -152,6 +175,17 @@ class Handler(BaseHTTPRequestHandler):
             root = (settings().out_dir / "system").resolve()
             run_dir = (root / run_id).resolve()
             if run_dir.parent != root:
+                self._error(404, "not found")
+                return
+            # Enforce the gate at the HTTP boundary, including older refused runs.
+            record = system.load_run(run_id)
+            if record is None:
+                self._error(404, "not found")
+                return
+            if filename == "workflow.json":
+                self._json(record)
+                return
+            if record.get("all_passed") is not True or f"/artifacts/{run_id}/{filename}" not in record.get("artifacts", {}).values():
                 self._error(404, "not found")
                 return
             target = (run_dir / filename).resolve()
@@ -202,9 +236,13 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._error(400, f"unknown demo {demo!r}; choose from {', '.join(SOLUTIONS)} or 'all'")
                 return
+            params = payload.get("params")
+            if params is not None and (not isinstance(params, dict) or demo == "all"):
+                self._error(400, "params must be an object for one workflow")
+                return
             try:
                 with RUN_LOCK:
-                    runs = [system.run_workflow(name) for name in targets]
+                    runs = [system.run_workflow(name, params=params) for name in targets]
             except Exception as exc:  # solver/runtime error: report it, do not leave a partial report
                 self._error(500, f"{type(exc).__name__}: {exc}")
                 return

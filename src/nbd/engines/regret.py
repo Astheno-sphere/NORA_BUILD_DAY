@@ -18,12 +18,36 @@ import pandas as pd
 
 
 def soc_check(plan, cap_kwh, eta=0.92, soc0=0.5, tol=1e-6):
-    """G2: re-derive state of charge from the plan itself, never from the solver's report."""
+    """G2: re-derive state of charge from the hourly plan.
+
+    Malformed vectors/parameters are violations, never silently skipped by zip.
+    This checks energy bounds and signs only, not full grid or equipment feasibility.
+    """
+    try:
+        pars = np.asarray([cap_kwh, eta, soc0, tol], dtype=float)
+    except (TypeError, ValueError, OverflowError):
+        return ["invalid SOC parameters"]
+    if (pars.shape != (4,) or not np.isfinite(pars).all() or pars[0] < 0
+            or not 0 < pars[1] <= 1 or not 0 <= pars[2] <= 1 or pars[3] < 0):
+        return ["invalid SOC parameters"]
+    cap_kwh, eta, soc0, tol = map(float, pars)
+    try:
+        charge = np.asarray(plan["charge"], dtype=float)
+        discharge = np.asarray(plan["discharge"], dtype=float)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return ["missing or invalid charge/discharge vectors"]
+    if (charge.ndim != 1 or discharge.ndim != 1 or charge.shape != discharge.shape
+            or charge.size == 0):
+        return ["charge/discharge vectors must be nonempty, one-dimensional and equal-length"]
+    if not np.isfinite(charge).all() or not np.isfinite(discharge).all():
+        return ["nonfinite charge/discharge"]
+    if (charge < -tol).any() or (discharge < -tol).any():
+        return ["negative charge/discharge"]
     s = soc0 * cap_kwh
     bad = []
-    for t, (c, d) in enumerate(zip(plan["charge"], plan["discharge"])):
-        s += eta * c - d / eta
-        if s < -tol or s > cap_kwh + tol:
+    for t, (c, d) in enumerate(zip(charge, discharge)):
+        s += eta * float(c) - float(d) / eta
+        if not np.isfinite(s) or s < -tol or s > cap_kwh + tol:
             bad.append(f"t={t} soc={s:.3f} outside [0,{cap_kwh}]")
     return bad
 

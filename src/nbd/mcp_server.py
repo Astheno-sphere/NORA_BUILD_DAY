@@ -25,6 +25,7 @@ from .engines.optimise import battery_dispatch, knapsack_select, speed_plan
 from .engines.routing import distance_matrix, solve_cvrp
 from .engines.weather import weather_windows as _windows
 from .solutions import COMPANY_OF, SOLUTIONS
+from .capabilities.mcp_server import register_tools
 
 mcp = _Server(
     "nora-build-day",
@@ -51,7 +52,7 @@ def _provenance(rec: dict) -> dict:
 
 def _run_view(rec: dict) -> dict:
     """Agent view of a stored run. Refused runs carry no KPI numbers."""
-    gated = bool(rec.get("all_passed"))
+    gated = rec.get("all_passed") is True
     kpis: list[dict] = []
     if gated:
         for row in rec.get("kpis", []):
@@ -64,6 +65,10 @@ def _run_view(rec: dict) -> dict:
         "company": rec.get("company"),
         "created": rec.get("created"),
         "all_passed": gated,
+        "claim_scope": rec.get("claim_scope", "legacy_unverified_method_demo"),
+        "operational_approved": False,
+        "science": rec.get("science"),
+        "science_integrity": rec.get("science_integrity"),
         "refused": rec.get("refused"),
         "provenance": _provenance(rec),
         "checks": rec.get("checks", []),
@@ -116,7 +121,9 @@ def list_runs(limit: int = 12) -> str:
             "demo": summary.get("demo"),
             "company": summary.get("company"),
             "created": summary.get("created"),
-            "all_passed": bool(summary.get("all_passed")),
+            "all_passed": summary.get("all_passed") is True,
+            "claim_scope": summary.get("claim_scope"),
+            "operational_approved": False,
             "refused": summary.get("refused"),
             "checks_passed": summary.get("checks_passed"),
             "checks_total": summary.get("checks_total"),
@@ -146,8 +153,11 @@ def compare_runs(run_id_a: str, run_id_b: str) -> str:
                           ensure_ascii=False, default=float)
     map_a = {row["key"]: row for row in a.get("kpis", [])}
     map_b = {row["key"]: row for row in b.get("kpis", [])}
+    shared_keys = set(map_a) & set(map_b)
+    if any(map_a[k].get("unit") != map_b[k].get("unit") for k in shared_keys):
+        return json.dumps({**base, "error": "shared KPI units differ"})
     changes = []
-    for key in sorted(set(map_a) & set(map_b)):
+    for key in sorted(shared_keys):
         va, vb = float(map_a[key]["value"]), float(map_b[key]["value"])
         changes.append({
             "kpi": key,
@@ -164,6 +174,9 @@ def compare_runs(run_id_a: str, run_id_b: str) -> str:
     return json.dumps({
         **base,
         "comparable": True,
+        "claim_scope": "method_demo_comparison_only",
+        "data_equivalence_verified": False,
+        "operational_approved": False,
         "provenance": {"a": _provenance(a), "b": _provenance(b)},
         "changes": changes,
         "only_in_a": sorted(set(map_a) - set(map_b)),
@@ -200,6 +213,9 @@ def explain_kpi(run_id: str, kpi: str) -> str:
         "value": row["value"],
         "unit": row.get("unit"),
         "source": row.get("source"),
+        "claim_scope": rec.get("claim_scope"),
+        "operational_approved": False,
+        "science_integrity": rec.get("science_integrity"),
         "company": rec.get("company"),
         "demo": rec.get("demo"),
         "decision": rec.get("decision"),
@@ -340,6 +356,21 @@ def _register(name: str, fn) -> None:
 
 for _n, _fn in SOLUTIONS.items():
     _register(_n, _fn)
+
+
+register_tools(mcp)
+
+
+@mcp.tool()
+def verify_scientific_run(run_id: str) -> dict:
+    """Recheck declared run output hashes; does not certify physical validity or authorize operation."""
+    record = system.load_run(run_id)
+    if record is None:
+        return {"run_id": run_id, "error": "run not found"}
+    return {"run_id": run_id, "claim_scope": record.get("claim_scope"),
+            "operational_approved": False, "science": record.get("science"),
+            "integrity": record.get("science_integrity"),
+            "refused": record.get("refused")}
 
 
 def main() -> None:

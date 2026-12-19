@@ -7,7 +7,7 @@ layer two; this repo is built to land layer three.
 
 ```
             +-------------------------------------------------------------+
-  Claude    |  mcp_server.py   30 tools: get_*, company_*, optimise_*,     |
+  Claude    |  mcp_server.py   37 tools: get_*, company_*, optimise_*,     |
             |                  plan_routes, weather_windows, run_workflow,|
             |                  get_run, list_runs, compare_runs,            |
             |                  explain_kpi, solve_<name>                    |
@@ -91,3 +91,34 @@ DTM/addresses/place names, or observed operational data. L4 provenance gates
 record source, licence, CRS, bbox and authority for every layer; L5 numbers
 still come only from `report.json`. When Kartverket hosts are blocked,
 fetch/cache through Actions or a laptop, or use a labelled DEM fallback.
+
+## Scientific evidence and interactive control plane
+
+```mermaid
+flowchart TD
+    A["CLI · MCP · browser"] --> B["system.run_workflow"]
+    B --> C["Connectors · engines · solutions"]
+    C --> D["G0–G6 method gates"]
+    D -->|refuse| E["workflow record · diagnostics only"]
+    D -->|pass| F["Method artifacts · sensitivity sweep"]
+    F --> G["science packet · provenance metadata"]
+    G --> H["load_run · hash recheck"]
+    H -->|mismatch| E
+    H -->|integrity passes| I["Run inspector · scenario comparison"]
+    I --> J["Independent scientific review blocked"]
+    K["Curated capability registry"] --> A
+    K --> L["Implemented connector definitions"]
+    K --> M["Candidates · documentation · access constraints"]
+```
+
+The control plane consumes the same stored run data as CLI/MCP. Its capability
+catalogue distinguishes implemented connector definitions from research candidates
+and records access, licence, documentation and verification status. Its sensitivity
+view compares evaluated scenarios only, with no interpolation or invented results.
+Its scientific status panel rechecks stored packet integrity and exposes missing
+review requirements, not a grant of operational approval.
+
+Packet consistency checks bind available code, outputs and provenance metadata.
+Raw input replay is not available for legacy method demos; independent domain
+validation and metric-unit review remain required. A successful hash check is
+not a proof of scientific validity, a signature or a security sandbox.

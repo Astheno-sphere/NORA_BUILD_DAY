@@ -18,6 +18,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import math
+from numbers import Real
 import os
 import platform
 import time
@@ -32,11 +33,14 @@ import yaml
 from .config import settings
 from .connectors import REGISTRY
 from .decision import DecisionCard
-from .provenance import input_label, overall_level, parse_data_source, real_input_count
+from .provenance import input_label, overall_level, parse_data_source, real_input_count, provenance_issues
 from .report import GATES, Refused, Report, brief_html
 from .solutions import SOLUTIONS
+from .science.workflow import build_packet, check_packet, effective_parameters, PACKET, INPUT_METADATA, REQUIRED_CHECKS
+from .science import parse_json
+from .capabilities import REGISTRY as CAPABILITY_REGISTRY
 
-MCP_TOOL_COUNT = 31
+MCP_TOOL_COUNT = 37
 
 LAYERS = (
     {"id": "L0", "key": "sources", "name": "Sources", "verb": "Fetch",
@@ -156,7 +160,7 @@ SURFACES = {
     "vegvesen": {"param": "budget_mnok", "unit": "MNOK", "values": [20.0, 60.0, 120.0],
                  "kpi": "avoided_accidents_5y_optimised", "kpi_unit": "accidents / 5 yr",
                  "label": "Safety budget vs avoided accidents"},
-    "vegvesen_winter": {"param": "shift_km", "unit": "km", "values": [200.0, 260.0, 340.0],
+    "vegvesen_winter": {"param": "shift_km", "unit": "km", "values": [200.0, 260.0, 340.0, 400.0],
                         "kpi": "km_saved_pct", "kpi_unit": "%", "fixed": {"fast": True},
                         "label": "Shift limit vs route km saved"},
     "statsbygg": {"param": "budget_mnok", "unit": "MNOK", "values": [40.0, 120.0, 200.0],
@@ -475,7 +479,7 @@ def catalog() -> list[dict[str, Any]]:
               "Run demos, gated workflows, probes, data pulls and this console from one command line.",
               "nbd", note="Terminal"),
         _tool("nbd-mcp", "MCP server", "L6", "Interface",
-              "Thirty-one tools over stdio for Claude Desktop and Claude Code: sources, solvers, companies, gated workflow runs and citations.",
+              "Thirty-seven tools over stdio for Claude Desktop and Claude Code: sources, solvers, companies, gated workflow runs and citations.",
               "nbd-mcp", status="connected" if mcp_ready else "needs_extra",
               note=f"{MCP_TOOL_COUNT} tools" if mcp_ready else "Install extra: mcp"),
         _tool("nbd-web", "Web control plane", "L6", "Interface",
@@ -551,28 +555,41 @@ def _decision_card(demo: str, contract: dict[str, Any], result) -> DecisionCard:
     )
 
 
-def _build_surface(demo: str) -> dict[str, Any]:
+def _build_surface(demo: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
     spec = SURFACES[demo]
     fn = SOLUTIONS[demo]
     rows: list[dict[str, Any]] = []
     for value in spec["values"]:
         kwargs = dict(spec.get("fixed", {}))
+        kwargs.update(params or {})
         kwargs[spec["param"]] = value
         result = fn(**kwargs)
         if spec.get("winner"):
             costs = {k.removesuffix("_cost_mnok_year"): float(v)
                      for k, v in result.kpis.items() if k.endswith("_cost_mnok_year")}
+            if not costs or not all(math.isfinite(v) for v in costs.values()):
+                raise ValueError("non-finite or missing option costs")
             winner = min(costs, key=costs.get)
             row = {spec["param"]: value, spec["kpi"]: winner,
                    "winner_cost_mnok_year": round(costs[winner], 4)}
         else:
-            row = {spec["param"]: value, spec["kpi"]: round(float(result.kpis[spec["kpi"]]), 4)}
+            if demo == "vegvesen_winter" and (spec["kpi"] not in result.kpis or
+                    any(result.kpis.get(flag) != 1 for flag in
+                        ("baseline_feasible", "optimised_feasible", "priority_plan_feasible"))):
+                rows.append({spec["param"]: value, spec["kpi"]: None,
+                             "status": "abstain", "reason": "infeasible or incomplete comparison"})
+                continue
+            outcome = float(result.kpis[spec["kpi"]])
+            if not math.isfinite(outcome):
+                raise ValueError("non-finite sensitivity outcome")
+            row = {spec["param"]: value, spec["kpi"]: round(outcome, 4)}
         rows.append(row)
-    distinct = len({str(r[spec["kpi"]]) for r in rows})
+    distinct = len({str(r[spec["kpi"]]) for r in rows if r[spec["kpi"]] is not None})
     return {
         "param": spec["param"], "unit": spec["unit"], "values": list(spec["values"]),
         "kpi": spec["kpi"], "kpi_unit": spec["kpi_unit"], "label": spec["label"],
         "kind": "winner" if spec.get("winner") else "numeric",
+        "fixed_overrides": {k: v for k, v in spec.get("fixed", {}).items() if k not in (params or {})},
         "rows": rows, "distinct_outcomes": distinct,
     }
 
@@ -587,11 +604,12 @@ def _surface_detail(surface: dict[str, Any] | None, error: str | None) -> tuple[
         winners = ", ".join(f"{r[surface['param']]:g} -> {r[surface['kpi']]}" for r in rows)
         detail = f"{surface['label']}: {winners}."
     else:
-        vals = [r[surface["kpi"]] for r in rows]
-        detail = (f"{surface['label']}: {len(rows)} points, {distinct} distinct outcomes "
-                  f"({min(vals):,.4g} to {max(vals):,.4g} {surface['kpi_unit']}).")
+        vals = [r[surface["kpi"]] for r in rows if r[surface["kpi"]] is not None]
+        detail = f"{surface['label']}: {len(vals)}/{len(rows)} feasible points, {distinct} distinct outcomes."
+        if vals:
+            detail += f" Range: {min(vals):,.4g} to {max(vals):,.4g} {surface['kpi_unit']}."
     if not passed:
-        detail = "Constant outcome across the surface: no information. " + detail
+        detail = "Insufficient distinct feasible outcomes. " + detail
     return passed, detail
 
 
@@ -633,10 +651,14 @@ def _gates(demo: str, contract: dict[str, Any], result, card: DecisionCard,
              baseline_step if baseline_step else "No baseline step in approach.")
 
     # G2: numbers are finite, the table exists, and internal invariants hold.
-    finite = all(math.isfinite(float(v)) for v in result.kpis.values())
+    finite = bool(result.kpis) and all(isinstance(v, Real) and not isinstance(v, bool) and math.isfinite(float(v)) for v in result.kpis.values())
     rows = 0 if result.table is None else len(result.table)
     issues: list[str] = []
     k = result.kpis
+    if demo == "vegvesen_winter":
+        for flag in ("baseline_feasible", "optimised_feasible", "priority_plan_feasible"):
+            if flag in k and k[flag] != 1:
+                issues.append(f"{flag}: plan is infeasible or incomplete")
     if k.get("soc_violations", 0) > 0:
         issues.append(f"{int(k['soc_violations'])} state-of-charge violations")
     if "ci_low" in k and "ci_high" in k and float(k["ci_low"]) > float(k["ci_high"]):
@@ -681,7 +703,8 @@ def _gates(demo: str, contract: dict[str, Any], result, card: DecisionCard,
     g4_detail = f"{len(k)} KPIs traced to: {result.data_source}"
     if inputs:
         g4_detail += f"; {real_input_count(inputs)} of {len(inputs)} inputs live or cached"
-    rep.gate("G4_provenance", bool(result.data_source.strip()), g4_detail)
+    provenance_errors = provenance_issues(result.data_source, inputs)
+    rep.gate("G4_provenance", not provenance_errors, "; ".join(provenance_errors) if provenance_errors else g4_detail)
 
     # G5: table-speed budget and a self-contained brief.
     rep.gate("G5_offline", elapsed < 60.0,
@@ -692,6 +715,25 @@ def _gates(demo: str, contract: dict[str, Any], result, card: DecisionCard,
     passed, detail = _surface_detail(surface, surface_error)
     rep.gate("G6_straddle", passed, detail)
     return rep
+
+
+def _has_external_assets(brief: str) -> bool:
+    from html.parser import HTMLParser
+    from urllib.parse import urlsplit
+
+    class AssetParser(HTMLParser):
+        external = False
+
+        def handle_starttag(self, tag, attrs):
+            for key, value in attrs:
+                if value and key in {"src", "href", "poster", "data", "action"}:
+                    parsed = urlsplit(value.strip())
+                    if parsed.scheme in {"http", "https"} or parsed.netloc:
+                        self.external = True
+
+    parser = AssetParser()
+    parser.feed(brief)
+    return parser.external
 
 
 def _safe_run_id(value: str) -> bool:
@@ -709,9 +751,10 @@ def run_workflow(demo: str, params: dict[str, Any] | None = None, *, with_surfac
     meta = DEMO_META[demo]
     contract = load_contract(meta["contract"])
 
+    effective = effective_parameters(SOLUTIONS[demo], params)
     started = datetime.now(timezone.utc)
     t0 = time.perf_counter()
-    result = SOLUTIONS[demo](**(params or {}))
+    result = SOLUTIONS[demo](**effective)
     elapsed = time.perf_counter() - t0
     inputs = _result_inputs(result)
     level = overall_level(inputs, result.data_source)
@@ -723,31 +766,33 @@ def run_workflow(demo: str, params: dict[str, Any] | None = None, *, with_surfac
     surface, surface_error = None, None
     if with_surface:
         try:
-            surface = _build_surface(demo)
+            surface = _build_surface(demo, params)
         except Exception as exc:  # a failed sweep fails G6, never passes silently
             surface_error = f"{type(exc).__name__}: {exc}"
 
+    elapsed = time.perf_counter() - t0  # include the entire sensitivity run
     rep = _gates(demo, contract, result, card, elapsed, surface, surface_error, inputs)
     rep.run_id = run_id
 
     kpi_rows = []
-    for key, value in result.kpis.items():
-        src = f"{result.data_source}; nbd.solutions.{demo} ; run {run_id}"
-        unit = _unit_for(key)
-        rep.add(key, value, unit, src)
-        kpi_rows.append({"key": key, "run_id": run_id, "value": round(float(value), 6), "unit": unit, "source": src})
-
     report = None
     refused = None
     try:
+        for key, value in result.kpis.items():
+            src = f"{result.data_source}; nbd.solutions.{demo} ; run {run_id}"
+            unit = _unit_for(key)
+            rep.add(key, value, unit, src)
+            kpi_rows.append({"key": key, "run_id": run_id, "value": round(float(value), 6), "unit": unit, "source": src})
         report = rep.build()
     except Refused as exc:
         refused = str(exc)
+        kpi_rows = []
 
     brief = brief_html(report, card) if report else None
-    if brief is not None and "http" in brief.replace("http-equiv", ""):
+    if brief is not None and _has_external_assets(brief):
         rep.gate("G5_offline", False, "Brief references an external network asset.")
         report, brief = None, None
+        kpi_rows = []
         try:
             rep.build()
         except Refused as exc:
@@ -758,20 +803,21 @@ def run_workflow(demo: str, params: dict[str, Any] | None = None, *, with_surfac
 
     run_dir = settings().out_dir / "system" / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
-    (run_dir / "result.json").write_text(json.dumps(result.summary(), indent=2, ensure_ascii=False), encoding="utf-8")
-    if result.table is not None:
-        result.table.to_csv(run_dir / "result.csv", index=False)
-    (run_dir / "card.json").write_text(card.to_json(), encoding="utf-8")
-    files = ["result.json", "card.json"]
-    if result.table is not None:
-        files.append("result.csv")
+    files = []
     if report is not None:
+        (run_dir / "result.json").write_text(json.dumps(result.summary(), indent=2, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+        (run_dir / "card.json").write_text(card.to_json(), encoding="utf-8")
+        files.extend(["result.json", "card.json"])
+        if result.table is not None:
+            result.table.to_csv(run_dir / "result.csv", index=False)
+            files.append("result.csv")
         (run_dir / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
         files.append("report.json")
     if brief is not None:
         (run_dir / "brief.html").write_text(brief, encoding="utf-8")
         files.append("brief.html")
 
+    output_files = files + ([INPUT_METADATA, PACKET] if report else [])
     record = {
         "run_id": run_id, "demo": demo, "tool": f"solve_{demo}",
         "company": result.company, "short": meta["short"],
@@ -779,21 +825,30 @@ def run_workflow(demo: str, params: dict[str, Any] | None = None, *, with_surfac
         "contract": meta["contract"], "verb": meta["verb"], "objective": meta["objective"],
         "owner": contract.get("decider", "team"), "created": created,
         "runtime_s": round(elapsed, 3), "data_source": result.data_source,
+        "claim_scope": "method_demo_only", "operational_approved": False,
+        "parameters": effective,
         "data_level": level, "data_inputs": inputs,
-        "approach": result.approach, "assumptions": result.assumptions, "pilot": result.pilot,
-        "kpis": kpi_rows, "checks": checks,
+        "approach": result.approach if report else [], "assumptions": result.assumptions if report else [], "pilot": result.pilot if report else "",
+        "kpis": kpi_rows if report is not None else [], "checks": checks,
         "checks_passed": sum(1 for c in checks if c["passed"]),
         "all_passed": report is not None, "refused": refused,
-        "surface": surface, "surface_error": surface_error,
+        "surface": surface if report is not None else None, "surface_error": surface_error,
         "table": {
-            "rows": 0 if result.table is None else len(result.table),
-            "columns": [] if result.table is None else [str(c) for c in result.table.columns],
+            "rows": 0 if report is None or result.table is None else len(result.table),
+            "columns": [] if report is None or result.table is None else [str(c) for c in result.table.columns],
         },
-        "artifacts": _artifact_urls(run_id, files + ["workflow.json"]),
+        "artifacts": _artifact_urls(run_id, output_files + ["workflow.json"]),
         "run_dir": str(run_dir),
     }
-    (run_dir / "workflow.json").write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
-    return record
+    if report is not None:
+        record["science"] = build_packet(run_dir, demo, effective, inputs, kpi_rows, files, record)
+    else:
+        record["science"] = None
+    # Publish the workflow record last; incomplete runs have no loadable index.
+    tmp_record = run_dir / ".workflow.json.tmp"
+    tmp_record.write_text(json.dumps(record, indent=2, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+    tmp_record.replace(run_dir / "workflow.json")
+    return load_run(run_id) or record
 
 
 def _summary(record: dict[str, Any]) -> dict[str, Any]:
@@ -804,6 +859,8 @@ def _summary(record: dict[str, Any]) -> dict[str, Any]:
     out["data_source"] = record.get("data_source") or ""
     out["data_inputs"] = record.get("data_inputs") or []
     out["refused"] = record.get("refused")
+    out["all_passed"] = record.get("all_passed") is True
+    out["claim_scope"] = record.get("claim_scope", "legacy_unverified_method_demo")
     return out
 
 
@@ -814,10 +871,9 @@ def list_runs(limit: int = 12) -> list[dict[str, Any]]:
     files = sorted(root.glob("*/workflow.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     rows = []
     for path in files[:limit]:
-        try:
-            rows.append(_summary(json.loads(path.read_text(encoding="utf-8"))))
-        except (OSError, json.JSONDecodeError):
-            continue
+        record = load_run(path.parent.name)
+        if record is not None:
+            rows.append(_summary(record))
     return rows
 
 
@@ -828,8 +884,68 @@ def load_run(run_id: str) -> dict[str, Any] | None:
     if not path.is_file():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        record = parse_json(path.read_text(encoding="utf-8"))
+        if not isinstance(record, dict) or record.get("run_id") != run_id:
+            return None
+        science = record.get("science")
+        integrity_failure = False
+        packet_required = (record.get("claim_scope") == "method_demo_only"
+                           or (path.parent / PACKET).exists())
+        if science is None and packet_required and record.get("all_passed") is True:
+            record["all_passed"] = False
+            record["refused"] = "Missing required scientific packet"
+            integrity_failure = True
+        if science is not None:
+            if not isinstance(science, dict) or not science.get("packet_sha256"):
+                record["all_passed"] = False
+                record["refused"] = "Malformed scientific packet metadata"
+                integrity_failure = True
+            else:
+                integrity = check_packet(path.parent, science["packet_sha256"],
+                                         {k: v for k, v in record.items() if k != "science"})
+                manifest_hash = integrity.pop("manifest_sha256", None)
+                expected_science = {"packet_sha256": science["packet_sha256"],
+                                    "manifest_sha256": manifest_hash, "review_eligible": False,
+                                    "blocked_checks": list(REQUIRED_CHECKS)}
+                if science != expected_science:
+                    integrity["failed_checks"].append("science_pointer")
+                    integrity["integrity_passed"] = False
+                # Bind the mutable summary view to the metrics and parameters in the packet.
+                expected = {m["name"]: (m["value"], m["unit"]) for m in integrity.pop("metrics", [])}
+                expected_params = integrity.pop("parameters", None)
+                expected_operation = integrity.pop("operation", None)
+                rows = record.get("kpis", [])
+                if integrity["integrity_passed"]:
+                    try:
+                        current = {r["key"]: (r["value"], r["unit"]) for r in rows}
+                        if (current != expected or len(current) != len(rows)
+                                or record.get("parameters") != expected_params
+                                or expected_operation != f'nbd.solutions.{record.get("demo")}'
+                                or any(r.get("run_id") != run_id for r in rows)):
+                            integrity["failed_checks"].append("workflow_summary_binding")
+                            integrity["integrity_passed"] = False
+                    except (KeyError, TypeError, AttributeError):
+                        integrity["failed_checks"].append("workflow_summary_binding")
+                        integrity["integrity_passed"] = False
+                record["science_integrity"] = integrity
+                if not integrity["integrity_passed"]:
+                    record["all_passed"] = False
+                    record["refused"] = "Scientific packet integrity check failed"
+                    integrity_failure = True
+        if integrity_failure:
+            record.update(data_level="unverified", data_source="Integrity failure: provenance not trusted",
+                          data_inputs=[], checks=[], checks_passed=0, science=None,
+                          claim_scope="integrity_failed")
+        if record.get("all_passed") is not True:
+            # Older runs may still contain rejected values and artifact links.
+            record.update(kpis=[], surface=None, table={"rows": 0, "columns": []},
+                          approach=[], assumptions=[], pilot="",
+                          artifacts=_artifact_urls(run_id, ["workflow.json"]),
+                          all_passed=False)
+        record.setdefault("claim_scope", "legacy_unverified_method_demo")
+        record["operational_approved"] = False
+        return record
+    except (OSError, ValueError, TypeError, UnicodeError):
         return None
 
 
@@ -845,7 +961,7 @@ def health(tools: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         "tools_ready": sum(t["status"] == "connected" for t in tools),
         "layers": len(LAYERS), "workflows": len(SOLUTIONS), "sources": len(REGISTRY),
         "mcp_tools": MCP_TOOL_COUNT, "cache_files": cache_files,
-        "runs": len(list_runs(limit=10_000)),
+        "runs": sum(1 for _ in (settings().out_dir / "system").glob("*/workflow.json")),
         "python": platform.python_version(),
         "optional": {"ortools": _has_module("ortools"), "mcp": _has_module("mcp")},
     }
@@ -859,6 +975,7 @@ def snapshot() -> dict[str, Any]:
     return {
         "health": health(tools), "layers": arch["layers"], "connections": arch["connections"],
         "tools": tools, "sources": source_catalog(), "demos": demo_catalog(),
+        "capabilities": [item.as_dict() for item in CAPABILITY_REGISTRY],
         "runs": runs, "latest_run": latest,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
     }
