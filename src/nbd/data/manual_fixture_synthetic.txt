@@ -1,0 +1,12 @@
+SYNTHETIC TEST FIXTURE. Not a Statens vegvesen document. Written to exercise the manual rule engine only.
+Numbers below are invented and must never be presented as real salting guidance.
+
+Chapter 1. Preventive salting
+Preventive salting with brine is used when air temperature is between -1 C and 2 C and the forecast is frost. Spread 8 g/m2 brine on dry road.
+Dry salt is not used when air temperature is below -8 C. Use sand instead at 150 g/m2 on packed snow.
+Prewetted salt at 12 g/m2 is spread when the road is wet and air temperature is between -6 C and -1 C.
+
+Chapter 2. Snow and ice
+For light snowfall and air temperature below -3 C and above -8 C, plough first, then spread 15 g/m2 prewetted salt.
+Salting is not effective below -12 C. Do not salt, use sand at 200 g/m2 on ice.
+The operator should always document the decision.

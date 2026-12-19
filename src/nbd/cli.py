@@ -296,7 +296,20 @@ def main(argv: list[str] | None = None) -> int:
     cap.add_argument("--limit", type=int, default=50)
     verify = sub.add_parser("verify-run", help="Recheck a stored scientific run's output hashes")
     verify.add_argument("run_id")
+    mn = sub.add_parser("manual", help="Manual to cited rules (fixture by default)")
+    mn.add_argument("--path", default=""); mn.add_argument("--temp", type=float)
+    mn.add_argument("--surface", default="")
+    ob = sub.add_parser("obs", help="Engine telemetry summary"); ob.add_argument("--days", type=int, default=1)
     a = p.parse_args(argv)
+    if a.cmd == "manual":
+        from .engines import manual_rules as mr
+        out = mr.extract_path(a.path) if a.temp is None else mr.apply_path(a.temp, a.surface, a.path)
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+        return 0
+    if a.cmd == "obs":
+        from .core import telemetry
+        print(json.dumps(telemetry.summary(a.days), indent=2))
+        return 0
     if a.cmd == "capabilities":
         from .capabilities import search_capabilities
         print(json.dumps([item.as_dict() for item in search_capabilities(

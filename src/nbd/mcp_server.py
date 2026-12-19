@@ -10,6 +10,7 @@ run_id and provenance. A refused run returns no KPI numbers.
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 try:  # mcp >= 2
     from mcp.server.mcpserver import MCPServer as _Server
@@ -371,6 +372,38 @@ def verify_scientific_run(run_id: str) -> dict:
             "operational_approved": False, "science": record.get("science"),
             "integrity": record.get("science_integrity"),
             "refused": record.get("refused")}
+
+
+@mcp.tool()
+def manual_extract_rules(path: str = "", origin: str = "unverified") -> dict:
+    """Extract citation-bound salting rules from a manual (.txt pages split by form feed, or .pdf).
+    Empty path uses the built-in SYNTHETIC fixture. Rules failing the page-citation gate are refused."""
+    from .engines import manual_rules as mr
+    return mr.extract_path(path, origin)
+
+
+@mcp.tool()
+def manual_apply_rules(temp_c: float, surface: str = "", path: str = "") -> dict:
+    """Cited action for an air temperature (C) and optional road surface (dry, wet, snow, ice), or an explicit
+    abstention. Empty path uses the SYNTHETIC fixture; its numbers are not real guidance."""
+    from .engines import manual_rules as mr
+    return mr.apply_path(temp_c, surface, path)
+
+
+@mcp.tool()
+def manual_record_outcome(rule_id: str, success: bool, note: str = "") -> dict:
+    """Store a measured field outcome for a rule; rule ranking uses the Beta posterior of outcomes."""
+    from .engines import manual_rules as mr
+    mr.record_outcome(rule_id, success, note)
+    p, n = mr.posterior(rule_id)
+    return {"rule_id": rule_id, "posterior_mean": round(p, 3), "observations": n}
+
+
+@mcp.tool()
+def telemetry_summary(days: int = 1) -> dict:
+    """Engine observability: span counts, errors, p50/p95 ms and HTTP live/cache/none counters."""
+    from .core import telemetry
+    return telemetry.summary(days)
 
 
 def main() -> None:

@@ -13,6 +13,7 @@ import requests
 
 from ..config import settings
 from .circuit import CIRCUIT
+from . import telemetry
 
 log = logging.getLogger("nbd.http")
 UA = "nbd-nora-build-day/0.1 (github.com/Astheno-sphere/NORA_BUILD_DAY)"
@@ -62,11 +63,15 @@ def get_json(
             CIRCUIT.record_success(url)
             with _MEMO_LOCK:
                 _MEMO[memo_key] = (time.monotonic(), data)
+            telemetry.count("http.live", host=url.split("/")[2])
             return data, "live"
         except Exception as e:  # network down, 4xx, bad JSON: all fall through to cache
             CIRCUIT.record_failure(url)
+            telemetry.count("http.live_fail", host=url.split("/")[2])
             log.warning("live fetch failed for %s: %s", url, e)
 
     if path.exists():
+        telemetry.count("http.cache", host=url.split("/")[2])
         return json.loads(path.read_text()), "cache"
+    telemetry.count("http.none", host=url.split("/")[2])
     return None, "none"
