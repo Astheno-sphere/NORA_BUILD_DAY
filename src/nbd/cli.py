@@ -14,6 +14,7 @@
     nbd workers [ID]                   worker and runtime manifests with promotion stage
     nbd jobs list|show|run             bounded control-plane job records and execution
     nbd raven RUN_ID                   scientific critique of one stored run
+    nbd visual render|list|verify       render deterministic scenes and recheck their packets
     nbd osm fetch|slice    cached real OSM Molde extract, graph, route, state and SVG plates
     nbd serve              open the local control plane on http://127.0.0.1:3000
 """
@@ -334,6 +335,52 @@ def cmd_raven(run_id: str, as_json: bool) -> int:
     return 0 if record is not None else 1
 
 
+def cmd_visual(args) -> int:
+    from .visual import VisualStore, scene_from_osm_output
+    store = VisualStore(settings().out_dir)
+    if args.visual_cmd == "render":
+        try:
+            manifest = store.render(scene_from_osm_output(args.osm, scene_id=args.scene_id))
+            integrity = store.verify(manifest["scene_id"])
+        except (OSError, ValueError) as exc:
+            print(json.dumps({"error": str(exc)}))
+            return 2
+        if args.json_out:
+            print(json.dumps({"manifest": manifest, "integrity": integrity}, indent=2, ensure_ascii=False))
+        else:
+            print(f"scene {manifest['scene_id']}: {manifest['evidence_tier']} · {manifest['claim_scope']} · "
+                  f"integrity {'pass' if integrity['integrity_passed'] else 'FAIL'}")
+            print(f"  folder: {store.scene_dir(manifest['scene_id'])}")
+            print("  operational approval: false")
+        return 0 if integrity["integrity_passed"] else 1
+    if args.visual_cmd == "list":
+        try:
+            scenes = store.list_scenes(args.limit)
+        except (OSError, ValueError) as exc:
+            print(json.dumps({"error": str(exc)}))
+            return 1
+        if args.json_out:
+            print(json.dumps(scenes, indent=2, ensure_ascii=False))
+        else:
+            if not scenes:
+                print("no visual scenes stored")
+            for scene in scenes:
+                print(f"{scene['scene_id']:24s} {scene.get('evidence_tier') or '-':3s} "
+                      f"{scene.get('claim_scope') or '-':18s} {scene.get('title', '')}")
+        return 0
+    if args.visual_cmd == "verify":
+        integrity = store.verify(args.scene_id)
+        if args.json_out:
+            print(json.dumps(integrity, indent=2, ensure_ascii=False))
+        else:
+            print(f"scene {args.scene_id}: integrity {'pass' if integrity['integrity_passed'] else 'FAIL'}")
+            if integrity.get("failed_checks"):
+                print("  failed: " + ", ".join(integrity["failed_checks"]))
+            print("  operational approval: false")
+        return 0 if integrity["integrity_passed"] else 1
+    return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.ERROR)
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -384,6 +431,18 @@ def main(argv: list[str] | None = None) -> int:
     rv = sub.add_parser("raven", help="Scientific critique of one stored run")
     rv.add_argument("run_id")
     rv.add_argument("--json", action="store_true", dest="json_out")
+    vis = sub.add_parser("visual", help="Render and verify scientific visual scenes")
+    vsub = vis.add_subparsers(dest="visual_cmd", required=True)
+    vr = vsub.add_parser("render", help="Render an OSM twin slice as a visual scene")
+    vr.add_argument("--osm", required=True, help="OSM twin slice output folder")
+    vr.add_argument("--scene-id")
+    vr.add_argument("--json", action="store_true", dest="json_out")
+    vl = vsub.add_parser("list", help="List stored visual scenes")
+    vl.add_argument("--limit", type=int, default=50)
+    vl.add_argument("--json", action="store_true", dest="json_out")
+    vv = vsub.add_parser("verify", help="Recheck a stored visual scene packet")
+    vv.add_argument("scene_id")
+    vv.add_argument("--json", action="store_true", dest="json_out")
     a = p.parse_args(argv)
     if a.cmd == "capabilities":
         from .capabilities import search_capabilities
@@ -428,6 +487,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_jobs(a)
     if a.cmd == "raven":
         return cmd_raven(a.run_id, a.json_out)
+    if a.cmd == "visual":
+        return cmd_visual(a)
     for name, meta in REGISTRY.items():
         print(f"{name:18s} {meta['source']}" + (f"  needs {meta['key']}" if meta["key"] else ""))
     return 0
