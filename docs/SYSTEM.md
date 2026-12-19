@@ -1,6 +1,6 @@
 # System map — control plane and connected tools
 
-The repository already had connectors, engines, nine solution modules, report gates,
+The repository already had connectors, engines, ten solution modules, report gates,
 a CLI and an MCP server. This layer wires them into one runnable system:
 
 - `src/nbd/system.py` — tool catalog, architecture graph, workflow runner, snapshot
@@ -35,9 +35,9 @@ No new solver or data source lives in the system layer. The ledger in
                                               out/system/<run_id>/ · MCP · CLI · web
 ```
 
-Counts from `system.health()`: **54 wired tools**, **52 ready without extra keys**
-(2 connectors need optional keys), **7 layers**, **9 decision workflows**, **9 data
-sources**, **30 MCP tools**.
+Counts from `system.health()`: **56 wired tools**, **54 ready without extra keys**
+(2 connectors need optional keys), **7 layers**, **10 decision workflows**, **9 data
+sources**, **31 MCP tools**.
 
 ## Layer and tool counts
 
@@ -47,9 +47,9 @@ sources**, **30 MCP tools**.
 | L1 Canonical | 8 | 8 | cached HTTP, circuit breaker, temperature + price Pandera schemas, problem contracts, connector data contracts, timestamped Parquet cache, drift alerts |
 | L2 Predict | 5 | 5 | seasonal-naive baseline, gradient-boosted forecast, conformal band, rolling z, IsolationForest |
 | L3 Simulate | 4 | 4 | Monte Carlo ensemble with common random numbers, synthetic weather years, weather windows, PSV wave bands |
-| L4 Optimise | 9 | 9 | battery LP, knapsack MILP, speed LP, CVRP routing, regret ladder, crossing probability, split-half verdict, break-even surface, last-winter backtests |
+| L4 Optimise | 10 | 10 | battery LP, knapsack MILP, speed LP, CVRP routing, regret ladder, crossing probability, split-half verdict, break-even surface, last-winter backtests, movement metrics |
 | L5 Gates | 7 | 7 | Decision Card, seven-gate report, deterministic evals grader, offline brief renderer, follow-up, CI eval gate, decision ledger |
-| L6 Deliver | 12 | 12 | nine `solve_*` workflows, CLI, MCP server, web console |
+| L6 Deliver | 13 | 13 | ten `solve_*` workflows, CLI, MCP server, web console |
 
 The only two tools in `needs_key` state are `get_temperature` (`FROST_CLIENT_ID`) and
 `get_ais_positions` (`BW_CLIENT_ID`, `BW_CLIENT_SECRET`). They stay wired and fall back
@@ -74,6 +74,7 @@ Every solution records one labelled entry per input in `Result.data_inputs`
 | Workflow | Live or cached input (source) | Synthetic fallback input |
 |---|---|---|
 | fusen | PVGIS hourly PV (`pv_production`), day-ahead prices (`spot_prices`) | Building load |
+| fusen_install | None: no site, BOM or video source | Sites, waste streams, coded movement, sensor check and costs |
 | glitre | Frost temperature (`temperature`, needs key or cache), day-ahead prices | Feeder load |
 | glitre_choices | Frost temperature (Drammen, week 2026-01-12) and day-ahead prices for 2026-01-12..18 | Load scenarios and cost assumptions |
 | vegvesen | NVDB 570 accidents and speed limits; NVDB 540 traffic volumes (AADT) joined per road and stretch (`nvdb_objects`) | Length, curvature, tunnel, ice days and measure costs |
@@ -127,7 +128,7 @@ Flow: `connector -> Pandera contract -> timestamped Parquet -> label -> drift al
 ## Last-winter backtests and CI eval gate
 
 `src/nbd/backtest.py` runs one seeded synthetic winter benchmark (2025-12-01,
-14-day windows or winter-week scenarios) for all nine workflows. Each record
+14-day windows or winter-week scenarios) for all ten workflows. Each record
 carries baseline, chosen, oracle, regret, regret reference and calibration.
 The output is labelled `synthetic`: it is a method check, not company evidence.
 
@@ -183,6 +184,7 @@ not a company break-even result.
 | Workflow | Varied input | Outcome | Grid |
 |---|---|---|---|
 | fusen | battery size `cap_kwh` | annual saving | 200, 400, 800 kWh |
+| fusen_install | worker gain-share `incentive_share` | net benefit | 0, 0.2, 0.4 |
 | glitre | `feeder_limit_kw` | energy still over limit | 900, 1200, 1500 kW |
 | glitre_choices | `reinforce_mnok` | cheapest option (winner) | 8, 14, 24 MNOK |
 | vegvesen | `budget_mnok` | avoided accidents | 20, 60, 120 MNOK |
@@ -201,7 +203,7 @@ sweeps; the default demo limits are unchanged.
 nbd system                     # layers, ready counts, source and workflow list
 nbd system --json              # full snapshot as JSON
 nbd workflow fusen             # one gated run -> out/system/<run_id>/
-nbd workflow all               # all nine; exit 1 if any gate refuses
+nbd workflow all               # all ten; exit 1 if any gate refuses
 nbd workflow glitre --json     # run record as JSON
 nbd contracts [--json]         # data contracts, Parquet snapshots, drift alerts
 nbd backtest [--json]          # last-winter regret and calibration eval gate
@@ -217,12 +219,12 @@ nbd serve --host 0.0.0.0 --port 3000
 
 ## MCP run gateway
 
-`nbd-mcp` exposes 30 tools over stdio. Five tools wrap the gated runner:
+`nbd-mcp` exposes 31 tools over stdio. Five tools wrap the gated runner:
 `run_workflow(demo, params)`, `get_run(run_id)`, `list_runs(limit)`,
 `compare_runs(run_id_a, run_id_b)` and `explain_kpi(run_id, kpi)`.
 Each returns `run_id` and provenance (`data_level`, `data_source`, `data_inputs`).
 A refused run returns no KPI numbers. `compare_runs` compares only two gated runs
-of the same workflow. The nine `solve_<name>` tools call `system.run_workflow`
+of the same workflow. The ten `solve_<name>` tools call `system.run_workflow`
 too, so agent answers can cite a stored run. The other data and solver tools
 remain direct helpers.
 
@@ -234,7 +236,7 @@ added. It reads the same `system.snapshot()` and calls the same `run_workflow()`
 | Route | Method | Purpose |
 |---|---|---|
 | `/` | GET | Console page (HTML/CSS/JS from `src/nbd/webui/`) |
-| `/api/system` | GET | Health, layers, edges, 54 tools, sources, demos, recent runs, latest run |
+| `/api/system` | GET | Health, layers, edges, 56 tools, sources, demos, recent runs, latest run |
 | `/api/health` | GET | Quick counts |
 | `/api/runs` | GET | Recent run summaries |
 | `/api/runs/<run_id>` | GET | One full run record |
@@ -253,7 +255,11 @@ Artifact paths are checked to stay inside `out/system/<run_id>/`.
 |---|---|
 | `src/nbd/system.py` | Catalog, architecture graph, contract loading, sensitivity sweeps, gate population, artifact writing, run history |
 | `src/nbd/contracts.py` | Pandera contracts for every connector, timestamped Parquet snapshots, manifest, drift alerts |
-| `src/nbd/backtest.py` | Last-winter backtests for all nine workflows, regret and calibration records, report writer |
+| `src/nbd/backtest.py` | Last-winter backtests for all ten workflows, regret and calibration records, report writer |
+| `src/nbd/engines/motion.py` | Movement codebook, motion waste share, handling dose, rater reliability, sensor agreement |
+| `src/nbd/solutions/fusen_install.py` | FUSen installation waste, motion and research pack workflow |
+| `docs/FUSEN-INSTALL.md` | FUSen metadata, capabilities, battery and installation workflow descriptions, measurements, incentives, ethics and study protocol |
+| `tests/test_fusen_install.py` | Motion metrics, reliability, gain-share guardrail and workflow gates |
 | `src/nbd/backtest_gate.py` | CI eval gate thresholds and pass/fail checks |
 | `src/nbd/decisions.py` | Decision ledger: gated choice, owner, review date, outcome and measured regret |
 | `src/nbd/data/backtest_gold.json` | Eval gate thresholds for the seeded synthetic winter benchmark |

@@ -209,6 +209,7 @@
           <span class="badge-slot" data-badge-slot="${esc(d.id)}">${badgeMarkup(rec, false)}</span>
         </div>
         <h4>${esc(d.decision)}</h4>
+        ${d.description ? `<p class="demo-desc">${esc(d.description)}</p>` : ''}
         <div class="demo-meta">
           <span class="verb-pill">${esc(d.verb)}</span>
           <code>${esc(d.tool)}</code>
@@ -259,17 +260,19 @@
     if (!d) { renderInspectorIdle(); return; }
     const kpis = (d.kpis || []).map((k) => `<span class="chip">${esc(k)}</span>`).join('');
     const options = (d.options || []).map((o) => `<span class="chip">${esc(o)}</span>`).join('');
+    const caps = (d.capabilities || []).map((c) => `<span class="chip">${esc(c)}</span>`).join('');
     inspector.innerHTML = `<div class="inspector-preview">
       <p class="eyebrow light"><span aria-hidden="true"></span>Workflow preview</p>
       <span class="run-company">${esc(d.short)}</span>
       <h3>${esc(d.decision)}</h3>
-      <p class="inspector-lede">${esc(d.objective)}.</p>
+      <p class="inspector-lede">${esc(d.description || d.objective)}.</p>
       <dl class="preview-grid">
         <div><dt>Verb</dt><dd>${esc(d.verb)}</dd></div>
         <div><dt>Decider</dt><dd>${esc(d.decider)}</dd></div>
         <div><dt>Contract</dt><dd>${esc(d.contract)}</dd></div>
         <div><dt>Tool</dt><dd>${esc(d.tool)}</dd></div>
       </dl>
+      ${caps ? `<div class="preview-block"><h4>Capabilities</h4><div class="chip-row">${caps}</div></div>` : ''}
       <div class="preview-block"><h4>Contract KPIs</h4><div class="chip-row">${kpis}</div></div>
       <div class="preview-block"><h4>Options</h4><div class="chip-row">${options}</div></div>
       <button type="button" class="btn btn-gold btn-wide" data-run-now="${esc(d.id)}">Run ${esc(d.tool)} <span aria-hidden="true">→</span></button>
@@ -549,7 +552,7 @@
         const demo = demos[i];
         setBusyUi(true, `Running ${i + 1} of ${demos.length} · ${demo.short}`, i / demos.length);
         markCardRunning(demo.id, true);
-        renderInspectorLoading(demo, `Workflow ${i + 1} of ${demos.length}`, `Running ${demo.short}. All nine workflows run in sequence; each writes its own gated folder.`);
+        renderInspectorLoading(demo, `Workflow ${i + 1} of ${demos.length}`, `Running ${demo.short}. All workflows run in sequence; each writes its own gated folder.`);
         if (i === 0) revealInspector();
         try {
           const res = await fetch('/api/run', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ demo: demo.id }) });

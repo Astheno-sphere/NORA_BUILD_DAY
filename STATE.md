@@ -108,6 +108,7 @@ v2.5 open cases (2026-12-15, branch build/open-cases)
 ## Not yet verified
 - [ ] Frost live and BarentsWatch AIS live: secrets not set here; both were tested through seeded cache files.
 - [ ] Entur and Brreg connectors are live but no workflow uses them yet (no matching input need).
+- [ ] FUSen installation workflow is synthetic-only: no site records, BOM, waste logs, video or pose data yet.
 - [ ] Company data that needs internal exports remains synthetic: building load, AMS/SCADA, historian sensors,
       noon reports, measure catalogue, road graph, NORA3 wave hindcast.
 - [ ] Glitre, Statsbygg, Siemens, Grieg facts blocks are empty: fill with sourced facts.
@@ -124,6 +125,32 @@ v2.5 open cases (2026-12-15, branch build/open-cases)
 - [ ] Glitre choices: real KILE rates and SINTEF reinforcement cost ranges
 - [ ] One-page PDF per company (logo palette), printed for the tables
 - [ ] Production tier only when a company pays: database, queue, auth, audit, observability, HTTP MCP
+
+v2.8 FUSen installation waste, motion and research pack (2026-12-16, branch build/fusen-install)
+- [x] `engines/motion.py`: 11-code movement codebook (value-added, necessary, waste), motion metrics
+      (waste share, awkward share, handling dose per panel, hand travel), Cohen kappa, ICC(2,1) and
+      sensor agreement (bias, MAE, RMSE, relative MAE, correlation)
+- [x] `synthetic.py`: seeded installation sites, waste streams (kg, NOK, cause) and two-rater motion
+      samples with a simulated sensor travel check; all labelled synthetic
+- [x] `solutions/fusen_install.py` + `problems/fusen-install-01.yaml`: baseline waste and movement,
+      knapsack measure portfolio under budget, team gain-share with quality guardrail, no causal
+      claim for incentives; workflow `fusen_install` passes 7/7 gates offline and has 25 KPIs
+- [x] `docs/FUSEN-INSTALL.md`: parameters, three measurement tiers, metric definitions, co-design,
+      knowledge capture, ethics (Sikt/DPIA), study design, bias controls and research outputs
+- [x] Registration: solutions list, `DEMO_META`, `SURFACES` (incentive share vs net benefit),
+      motion metric catalog tool, 10 workflows and 31 MCP tools; backtest added with gold gate
+- [x] Checks: 106 tests pass offline (including 4 salting baseline tests from main); `NBD_OFFLINE=1 nbd demo all` exits 0; `nbd workflow all` passes 10/10 with 7/7 gates; backtest gate passes (fusen_install regret 3315.9 NOK, saving ratio 0.930)
+- [x] Docs updated: README, SYSTEM, LEDGER, ROADMAP, BACKTEST, STATE
+
+v2.9 FUSen presentation metadata (2026-12-16, branch build/fusen-install)
+- [x] `docs/FUSEN-INSTALL.md`: metadata table, capability table, both FUSen workflow descriptions, table demo commands
+- [x] `companies.yaml` FUSen profile: description, status, capabilities, pilot, updated hypotheses and questions
+- [x] `system.py` + FUSen contracts: descriptions, capability tags, corrected battery KPIs/options, short label `FUSen battery`
+- [x] Console: demo cards show workflow description; preview shows description and capability chips
+- [x] `docs/PLAYBOOK.md`, `README.md`, `docs/SYSTEM.md`: FUSen table links and questions cover both workflows
+- [x] Focused checks: 33 tests pass; `nbd workflow fusen fusen_install` passes 7/7 gates each; `nbd companies fusen` exposes metadata
+- [x] GitHub upload complete on `build/fusen-install` after GitHub write access returned
+- [ ] Open PR to `main` and wait for CI green
 
 v2.5 keyless connectors (2026-12-15, working tree, not yet pushed)
 - [x] SSB PxWeb 07459 population, Kartverket/Geonorge stedsnavn + adresser, and MET

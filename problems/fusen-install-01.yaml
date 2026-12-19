@@ -1,0 +1,14 @@
+id: fusen-install-01
+company: fusen
+description: "Cut installation waste and handling load with a measure portfolio, an 11-code movement taxonomy and a quality-gated team gain-share."
+capabilities: [waste measurement, movement taxonomy, rater reliability, sensor checks, portfolio choice, gain-share guardrail]
+decision: "Which waste, motion and knowledge measures cut installation waste without gaming quality"
+decider: "produksjonsleder"
+baseline: {name: current install practice, source: ask, status: assumption}
+options: [precut_kit, staging_layout, standard_work, debrief_loop, quality_checklist]
+scenarios: {axes: [site_mix, crew_experience], n: 60, seed: 42}
+kpis: [waste_after_kg, net_benefit_nok, motion_waste_after_share, first_time_right_after_pct, installer_bonus_nok]
+constraints: [offline_at_table, under_60s, gates_G0_G6_pass, worker_consent, no_individual_pay_on_motion_metric]
+data: {entities: [install_cycles, waste_events, motion_codes, worker_debriefs], series: [], tree: "company/problem/{entities,series,scenarios,runs,evidence}"}
+reality: synthetic
+pilot: "One FUSen site, 2 crews, 2 to 4 weeks: time study, waste weigh-in, 20 coded cycles per task, 10 worker interviews, two coders on 20 % of video"

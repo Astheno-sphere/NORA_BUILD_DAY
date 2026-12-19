@@ -4,6 +4,7 @@
   "note": "CI eval gate thresholds for seeded synthetic winter backtests. Method checks, not company evidence.",
   "workflows": {
     "fusen": {"max_regret": 2500.0, "calibration_min": 0.70, "calibration_max": 1.10},
+    "fusen_install": {"max_regret": 6000.0, "calibration_min": 0.85, "calibration_max": 1.15},
     "glitre": {"max_regret": 60000.0, "calibration_min": 0.70, "calibration_max": 1.0},
     "glitre_choices": {"max_regret": 0.35, "calibration_min": 0.20, "calibration_max": 1.0},
     "vegvesen": {"max_regret": 3.0, "calibration_min": 0.85, "calibration_max": 1.15},

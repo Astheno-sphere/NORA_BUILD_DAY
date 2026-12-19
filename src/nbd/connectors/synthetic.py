@@ -189,3 +189,108 @@ def locationforecast(lat: float = 62.737, lon: float = 7.159, hours: int = 48,
         "precipitation_mm": np.clip(rng.gamma(0.7, 0.4, hours), 0, None).round(1),
         "symbol_code": "cloudy",
     })
+
+
+def install_sites(n: int = 6, seed: int = 41) -> pd.DataFrame:
+    """Synthetic rooftop PV installation portfolio for the FUSen waste workflow."""
+    rng = np.random.default_rng(seed)
+    roof = rng.choice(["flat_membrane", "tilted_tile", "tilted_metal"], n, p=[0.4, 0.3, 0.3])
+    access = rng.choice(["lift", "scaffold", "ladder"], n, p=[0.35, 0.45, 0.20])
+    kwp = rng.uniform(70.0, 150.0, n).round(1)
+    install_hours = (kwp * rng.uniform(1.0, 1.5, n)).round(1)
+    rework_pct = rng.uniform(2.5, 6.5, n).round(2)
+    first_time_right = np.clip(100.0 - rework_pct * rng.uniform(1.2, 2.0, n), 85.0, 99.0).round(1)
+    return pd.DataFrame({
+        "site_id": [f"FUS-S{seed % 100:02d}-{i + 1:02d}" for i in range(n)],
+        "roof_type": roof,
+        "access": access,
+        "crew_id": [f"C{i % 2 + 1}" for i in range(n)],
+        "kwp": kwp,
+        "panels": np.round(kwp / 0.45).astype(int),
+        "install_hours": install_hours,
+        "rework_pct": rework_pct,
+        "first_time_right_pct": first_time_right,
+    })
+
+
+def install_waste_streams(sites: pd.DataFrame, seed: int = 42) -> pd.DataFrame:
+    """Synthetic waste streams per site: kg, NOK, stream and cause."""
+    rng = np.random.default_rng(seed)
+    streams = (
+        ("packaging", "ordering", 1.10, 2.00, 4.0),
+        ("rail_offcut", "cutting", 0.45, 0.85, 55.0),
+        ("cable_offcut", "cutting", 0.15, 0.28, 120.0),
+        ("module_breakage", "handling", 0.20, 0.55, 180.0),
+        ("fastener_sealant", "handling", 0.18, 0.36, 25.0),
+        ("leftover_stock", "ordering", 0.35, 0.75, 30.0),
+    )
+    roof_factor = {"flat_membrane": 1.0, "tilted_tile": 1.12, "tilted_metal": 0.94}
+    access_factor = {"lift": 0.90, "scaffold": 1.0, "ladder": 1.15}
+    rows = []
+    for site in sites.itertuples(index=False):
+        scale = float(site.kwp) * roof_factor[str(site.roof_type)] * access_factor[str(site.access)]
+        for stream, cause, low, high, nok_per_kg in streams:
+            kg = scale * rng.uniform(low, high)
+            nok = kg * nok_per_kg * rng.uniform(0.9, 1.1)
+            rows.append({"site_id": site.site_id, "stream": stream, "cause": cause,
+                         "kg": round(float(kg), 3), "nok": round(float(nok), 2)})
+    return pd.DataFrame(rows)
+
+
+def _install_motion_rows(n_cycles: int, seed: int, rater: str) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    codes = ("reach", "grasp", "move", "position", "assemble", "release",
+             "inspect", "hold", "search", "wait", "rest")
+    weights = np.array([0.14, 0.12, 0.14, 0.10, 0.20, 0.06, 0.08, 0.05, 0.05, 0.04, 0.02])
+    duration = {"reach": 1.2, "grasp": 0.9, "move": 2.4, "position": 2.0, "assemble": 4.2,
+                "release": 0.7, "inspect": 1.8, "hold": 1.4, "search": 2.8, "wait": 4.5, "rest": 7.0}
+    tasks = ("rail_mount", "module_lift", "cable_route", "commissioning")
+    rows = []
+    for c in range(n_cycles):
+        task = tasks[c % len(tasks)]
+        n_moves = int(rng.integers(11, 16))
+        choices = rng.choice(codes, size=n_moves, p=weights)
+        for seq, code in enumerate(choices, start=1):
+            code = str(code)
+            seconds = duration[code] * float(rng.uniform(0.8, 1.25))
+            load = 0.0
+            if code in ("move", "position", "assemble") and task == "module_lift":
+                load = float(rng.choice([0.0, 12.0, 12.0, 18.0]))
+            elif code == "move" and task in ("rail_mount", "cable_route"):
+                load = float(rng.uniform(2.0, 8.0))
+            posture_p = [0.30, 0.38, 0.27, 0.05] if task == "module_lift" else [0.48, 0.34, 0.15, 0.03]
+            posture = int(rng.choice([1, 2, 3, 4], p=posture_p))
+            if code == "move":
+                travel = float(rng.uniform(0.30, 1.10))
+            elif code == "reach":
+                travel = float(rng.uniform(0.10, 0.50))
+            else:
+                travel = 0.0
+            sensor = max(0.0, travel * float(rng.normal(1.03, 0.06)))
+            rows.append({
+                "cycle_id": f"FUS-C{c + 1:02d}", "seq": seq, "site_id": f"S{c % 3 + 1}",
+                "crew_id": f"C{c % 2 + 1}", "task": task, "rater": rater, "code": code,
+                "duration_s": round(seconds, 2), "load_kg": round(load, 1),
+                "posture_score": posture, "hand_travel_m": round(travel, 3),
+                "sensor_travel_m": round(sensor, 3),
+            })
+    return pd.DataFrame(rows)
+
+
+def install_motion_ratings(n_cycles: int = 24, seed: int = 43) -> pd.DataFrame:
+    """Two synthetic raters code the same cycles. Rater B differs on about 6 % of codes."""
+    a = _install_motion_rows(n_cycles, seed, "A")
+    b = a.copy()
+    rng = np.random.default_rng(seed + 17)
+    swap = {"reach": "grasp", "grasp": "reach", "move": "position", "position": "move",
+            "inspect": "assemble", "search": "inspect"}
+    n_diff = max(1, int(round(len(b) * 0.06)))
+    indices = rng.choice(len(b), size=min(n_diff, len(b)), replace=False)
+    for idx in indices:
+        code = str(b.at[idx, "code"])
+        if code in swap:
+            b.at[idx, "code"] = swap[code]
+    b["duration_s"] = (b["duration_s"].to_numpy(float) * rng.normal(1.0, 0.035, len(b))).clip(0.3)
+    b["duration_s"] = b["duration_s"].round(2)
+    b["rater"] = "B"
+    return pd.concat([a, b], ignore_index=True)
