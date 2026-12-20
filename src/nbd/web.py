@@ -7,6 +7,9 @@ Serves one self-contained console (HTML/CSS/JS from webui/) and a small JSON API
     GET  /api/runs                recent workflow runs
     GET  /api/runs/<run_id>       one workflow run
     GET  /api/twin/molde          OSM twin manifest+route+coastline (cache-labelled)
+    GET  /api/scene/molde         scene contract: road graph+route+coast+transient
+    GET  /scene                   Cesium/deck.gl/MapLibre view, offline canvas fallback
+    POST requires NBD_TOKEN (Bearer/X-NBD-Token) when set; non-loopback bind without token refused
     POST /api/run                 {"demo": "<id>" | "all"} -> gated run(s)
     POST /api/probe               run all live source probes
     GET  /architecture            existing offline Archify diagram
@@ -19,7 +22,9 @@ the page itself. Bind to 127.0.0.1 by default; use --host 0.0.0.0 for a VM.
 
 from __future__ import annotations
 
+import hmac
 import json
+import os
 import mimetypes
 import re
 import threading
@@ -28,6 +33,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from . import scene as scene_mod
 from . import system
 from .config import settings
 from .connectors import probes
@@ -159,6 +165,12 @@ class Handler(BaseHTTPRequestHandler):
                                           ("distance_m", "duration_s", "ferry_m", "from", "to")}})
             return
 
+        if path == "/api/scene/molde":
+            self._json(scene_mod.build_scene("molde", settings().out_dir))
+            return
+        if path == "/scene":
+            self._file(WEBUI / "scene.html")
+            return
         if path == "/architecture":
             self._file(system._project_base() / "docs" / "architecture.html")
             return
@@ -220,6 +232,12 @@ class Handler(BaseHTTPRequestHandler):
 
     # --------------------------------------------------------------- POST
     def do_POST(self):
+        token = os.environ.get("NBD_TOKEN", "")
+        if token:
+            given = self.headers.get("X-NBD-Token", "") or self.headers.get("Authorization", "").removeprefix("Bearer ")
+            if not hmac.compare_digest(given, token):
+                self._error(401, "unauthorized: POST requires NBD_TOKEN")
+                return
         path = urlparse(self.path).path
         try:
             payload = self._read_json()
@@ -270,6 +288,8 @@ class Server(ThreadingHTTPServer):
 
 
 def make_server(host: str = "127.0.0.1", port: int = 3000) -> Server:
+    if host not in ("127.0.0.1", "localhost", "::1") and not os.environ.get("NBD_TOKEN"):
+        raise ValueError("refusing non-loopback bind without NBD_TOKEN set")
     return Server((host, port), Handler)
 
 

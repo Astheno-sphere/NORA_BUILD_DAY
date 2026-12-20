@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>NORA Scene — Cesium / deck.gl / GIS</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;background:#0b0f14;color:#e6edf3;font:14px system-ui}header{padding:10px 14px;display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.chip{border:1px solid #2b3a4a;border-radius:999px;padding:2px 10px;color:#9fb3c8}button{background:#12202e;color:#e6edf3;border:1px solid #2b3a4a;border-radius:8px;padding:6px 12px;cursor:pointer}
+button.on{background:#1d4ed8}#view{height:72vh;position:relative;background:#0e1620}canvas{width:100%;height:100%;display:block}
+#bar{padding:10px 14px;display:flex;gap:12px;align-items:center}input[type=range]{flex:1}#prov{padding:0 14px 14px;color:#9fb3c8;white-space:pre-wrap}</style>
+<!-- Optional CDN renderers; offline canvas fallback below needs no network.
+     CesiumJS Apache-2.0, deck.gl MIT, MapLibre BSD-3-Clause. No Cesium ion token: ellipsoid only, no fake terrain. -->
+<script src="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Cesium.js"></script>
+<link href="https://cesium.com/downloads/cesiumjs/releases/1.124/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+<script src="https://unpkg.com/deck.gl@9/dist/dist.min.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.js"></script>
+<link href="https://unpkg.com/maplibre-gl@4/dist/maplibre-gl.css" rel="stylesheet">
+</head><body>
+<header><strong>NORA Scene</strong><span class="chip" id="level">loading…</span>
+<button data-r="canvas" class="on">Offline canvas</button><button data-r="cesium">Cesium 3D</button>
+<button data-r="deck">deck.gl + MapLibre</button><span class="chip">© OpenStreetMap contributors · ODbL</span></header>
+<div id="view"></div>
+<div id="bar"><span>Transient</span><input id="scrub" type="range" min="0" max="0" value="0"><span id="frame">—</span></div>
+<div id="prov"></div>
+<script>
+let scene=null,renderer='canvas';
+const view=document.getElementById('view'),scrub=document.getElementById('scrub'),frameEl=document.getElementById('frame');
+fetch('/api/scene/molde').then(r=>r.json()).then(s=>{scene=s;
+ document.getElementById('level').textContent=s.available?('cache · '+s.provenance.source_timestamp_osm_base+' · graph '+String(s.provenance.graph_hash).slice(0,8)):'unavailable — '+s.detail;
+ document.getElementById('prov').textContent=JSON.stringify({provenance:s.provenance,manifest:s.manifest,licences:s.licences,transient_note:s.transient&&s.transient.provenance.note},null,1);
+ scrub.max=Math.max(0,(s.transient?s.transient.frame_count:1)-1);draw();});
+document.querySelectorAll('button[data-r]').forEach(b=>b.onclick=()=>{renderer=b.dataset.r;
+ document.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));draw();});
+scrub.oninput=draw;
+function frame(){return scene&&scene.transient?scene.transient.frames[+scrub.value]:null}
+function draw(){if(!scene||!scene.available){view.innerHTML='<p style="padding:20px">No twin artifact. Run: nbd osm slice molde</p>';return}
+ const f=frame();frameEl.textContent=f?('t+'+f.elapsed_s+'s · '+f.phase+' · '+f.speed_kmh+' km/h · '+(f.progress_frac*100).toFixed(1)+'%'):'—';
+ if(renderer==='cesium'&&window.Cesium)return drawCesium(f);
+ if(renderer==='deck'&&window.deck&&window.maplibregl)return drawDeck(f);
+ drawCanvas(f);}
+function layers(id){const l=scene.layers.find(x=>x.id===id);return l?l.geojson.features:[]}
+function drawCanvas(f){view.innerHTML='<canvas id="c"></canvas>';const c=document.getElementById('c');
+ c.width=view.clientWidth*2;c.height=view.clientHeight*2;const x=c.getContext('2d');x.scale(2,2);
+ const [w,s,e,n]=scene.bbox_wgs84,W=view.clientWidth,H=view.clientHeight;
+ const kx=Math.cos((s+n)/2*Math.PI/180),sc=Math.min(W/((e-w)*kx),H/(n-s)),ox=(W-(e-w)*kx*sc)/2,oy=(H-(n-s)*sc)/2;
+ const px=lon=>ox+(lon-w)*kx*sc,py=lat=>oy+(n-lat)*sc;
+ const line=(coords,style,width)=>{x.strokeStyle=style;x.lineWidth=width;x.beginPath();
+  coords.forEach((p,i)=>i?x.lineTo(px(p[0]),py(p[1])):x.moveTo(px(p[0]),py(p[1])));x.stroke();};
+ layers('road_graph').forEach(ft=>line(ft.geometry.coordinates,ft.properties.ferry?'#38bdf8':'#24384c',0.6));
+ layers('coastline').forEach(ft=>line(ft.geometry.coordinates,'#3b82a0',1));
+ layers('route').forEach(ft=>{const g=ft.geometry;
+  (g.type==='MultiLineString'?g.coordinates:[g.coordinates]).forEach(cs=>line(cs,'#f59e0b',2.5));});
+ if(f){x.fillStyle='#fff';x.beginPath();x.arc(px(f.lon),py(f.lat),5,0,7);x.fill();}
+ x.fillStyle='#9fb3c8';x.fillText('road graph + route + coastline · cache · scenario transient',12,20);}
+function drawCesium(f){view.innerHTML='<div id="ces" style="height:100%"></div>';
+ const v=new Cesium.Viewer('ces',{terrainProvider:new Cesium.EllipsoidTerrainProvider(),baseLayer:false,
+  timeline:false,animation:false,geocoder:false,homeButton:false,sceneModePicker:false});
+ scene.layers.forEach(l=>Cesium.GeoJsonDataSource.load(l.geojson,{stroke:Cesium.Color.fromCssColorString(
+  l.id==='route'?'#f59e0b':l.id==='coastline'?'#3b82a0':'#33506e'),strokeWidth:l.id==='route'?4:1})
+  .then(ds=>v.dataSources.add(ds)));
+ const [w,s,e,n]=scene.bbox_wgs84;v.camera.flyTo({destination:Cesium.Rectangle.fromDegrees(w,s,e,n),duration:0});
+ if(f)v.entities.add({position:Cesium.Cartesian3.fromDegrees(f.lon,f.lat,50),
+  point:{pixelSize:10,color:Cesium.Color.WHITE}});}
+function drawDeck(f){view.innerHTML='<div id="map" style="height:100%"></div>';
+ const map=new maplibregl.Map({container:'map',style:{version:8,sources:{},layers:[
+  {id:'bg',type:'background',paint:{'background-color':'#0e1620'}}]},
+  bounds:[[scene.bbox_wgs84[0],scene.bbox_wgs84[1]],[scene.bbox_wgs84[2],scene.bbox_wgs84[3]]]});
+ const overlay=new deck.MapboxOverlay({layers:[
+  new deck.GeoJsonLayer({id:'roads',data:{type:'FeatureCollection',features:layers('road_graph')},
+   stroked:true,filled:false,getLineColor:[51,80,110],lineWidthMinPixels:0.5}),
+  new deck.GeoJsonLayer({id:'route',data:{type:'FeatureCollection',features:layers('route')},
+   stroked:true,filled:false,getLineColor:[245,158,11],lineWidthMinPixels:3}),
+  ...(f?[new deck.ScatterplotLayer({id:'agent',data:[f],getPosition:d=>[d.lon,d.lat],
+   getRadius:120,getFillColor:[255,255,255]})]:[])]});
+ map.addControl(overlay);}
+</script></body></html>
