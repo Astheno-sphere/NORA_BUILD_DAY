@@ -2,7 +2,7 @@ export function mount(root, execute) {
   const defaults = {
     Calendar:{year:2023,seed:41}, Roof:{latitude:59.91,longitude:10.75,elevation_m:50,area_m2:2400,obstruction:.08,tilt:25,azimuth:180,module_W:430,efficiency:.21,kWp:300,ac_kW:250,inverter_eff:.97,temp_coeff:-.004,shade:.04,soil:.02,wiring:.02,mismatch:.01,pv_fade:.005},
     Battery:{kWh:400,kW:150,C_rate:.5,reserve:.1,DoD:.85,eta:.94,forecast_sigma:.1,calendar_fade:.015,cycle_fade:.00005,replace_soh:.75},
-    Economics:{import_fee:.35,export_factor:.9,peak_NOK_kW:90,pv_NOK_kWp:9000,battery_NOK_kWh:3000,power_NOK_kW:700,opex_fraction:.015,replacement_fraction:.65,discount:.06,life_years:20,price_sigma:.2}
+    Economics:{import_fee:.35,export_factor:.9,peak_NOK_kW:90,pv_NOK_kWp:9000,battery_NOK_kWh:3000,power_NOK_kW:700,opex_fraction:.015,replacement_fraction:.65,discount:.06,life_years:20,price_sigma:.2,tariff_sigma:.1,capex_sigma:.1,load_growth:0,load_sigma:0,solar_sigma:0}
   };
   root.innerHTML = `<style>
   .solar-lab {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}
@@ -15,7 +15,7 @@ export function mount(root, execute) {
   .solar-lab article {padding:8px 0;font-variant-numeric:tabular-nums}
   </style><h2>FUSen · Annual design study</h2>
   <div class="solar-lab"><form>
-  🔴 MANUAL: illustrative defaults. Confirm permission to transmit site data to this server. Use full-year hourly CSV with time (UTC offset), load_kw and optional spot, temp_c, wind_ms, snow_fraction, poa_wm2.
+  🔴 MANUAL: illustrative defaults. Confirm permission to transmit site data to this server. Use full-year hourly CSV with time (UTC offset), load_kw and optional spot, temp_c, wind_ms, snow_fraction, poa_wm2, pv_observed_kw, hourly import_fee and monthly peak_NOK_kW repeated each hour.
   <p><input type="file" accept=".csv"></p>Rates are fractions. Angles in degrees.
   ${Object.entries(defaults).map(([group,items])=>`<details ${group==='Battery'?'open':''}><summary>${group}</summary>${Object.entries(items).map(([name,v])=>`<label>${name}<input name="${name}" type="number" step="any" value="${v}" required></label>`).join('')}</details>`).join('')}
   <button type="submit">Evaluate annual scenarios</button></form>
@@ -33,7 +33,13 @@ export function mount(root, execute) {
       const metrics={NPV_NOK:r.npv,IRR_pct:r.irr_pct,payback_year:r.discounted_payback_year,LCOS_NOK_kWh:r.lcos_NOK_kWh,...r.totals};
       out.innerHTML=`<b>${r.evidence} · untested</b><p>CSV fields · ${r.customer_columns.join(', ')||'none'}. Other inputs modelled. Grid-only baseline. PV-only charging heuristic.</p>
       <p>Actual kWp / kWh / kW · ${r.size.map(fmt).join(' / ')}</p>
-      <p>NPV P10 / P50 / P90 · ${r.npv_quantiles.map(fmt).join(' / ')} NOK · spot price risk only</p>
+      <p>NPV P10 / P50 / P90 · ${r.npv_quantiles.map(fmt).join(' / ')} NOK · spot, demand rate and cell cost risk on one physical path</p>
+      <details><summary>Monthly bills · NOK · energy and peak only</summary><table>
+      <tr><th>Month</th><th>Grid only</th><th>Project</th><th>NOK/kW</th></tr>
+      ${r.monthly_bills.map(b=>'<tr>'+[b.month,b.baseline_nok,b.project_nok,b.peak_NOK_kW].map(x=>'<td>'+fmt(x)+'</td>').join('')+'</tr>').join('')}</table></details>
+      <details><summary>Yearly redispatch · minimum SOC reset</summary><table><tr><th>Year</th><th>Start kWh</th><th>Discharged kWh</th><th>Cycles</th><th>End SOH before replacement</th></tr>
+      ${r.annual_ledger.map((a,i)=>'<tr>'+[i+1,a.capacity,a.shifted,a.cycles,a.end_health].map(x=>'<td>'+fmt(x)+'</td>').join('')+'</tr>').join('')}</table></details>
+      ${r.pv_comparison?'<p>Observed PV · MAE '+fmt(r.pv_comparison.mae_kw)+' kW · bias '+fmt(r.pv_comparison.bias_kw)+' kW</p>':''}
       <select aria-label="Chart">${['Dispatch','PV heatmap','Irradiance heatmap','Load duration','Battery health','NPV frequency','NPV sensitivity','Energy flows'].map(x=>'<option>'+x+'</option>').join('')}</select>
       <canvas width="800" height="320"></canvas><input type="range" min="0" max="${r.time.length-1}" value="0"><article></article>
       <details open><summary>Annual performance</summary>${Object.entries(metrics).map(([k,v])=>`<label>${k}<b>${fmt(v)}</b></label>`).join('')}</details>
@@ -82,3 +88,4 @@ export function mount(root, execute) {
     } catch(e){out.textContent=e.message} finally {form.querySelector('button').disabled=false}
   };
 }
+

@@ -62,10 +62,17 @@ def run(params: dict) -> dict:
     years = crashes.shape[1] - 1
     train = crashes[:, :-1].sum(axis=1)
     actual = crashes[:, -1]
-    predicted, k = fit(X, exposure * years, train, True)
-    control, _ = fit(X, exposure * years, train, False)
+    # Last year's traffic is used only to scale predictions, never to estimate coefficients.
+    traffic = np.asarray([r.get("annual_aadt", [r["aadt"]] * (years + 1)) for r in rows], float)
+    if traffic.shape != crashes.shape or not np.isfinite(traffic).all() or traffic.min() <= 0:
+        raise ValueError("Provide positive annual_aadt aligned to crashes")
+    exposure = traffic * col("km")[:, None] * 365e-6
+    train_exposure = exposure[:, :-1].sum(axis=1)
+    ratio = exposure[:, -1] / train_exposure
+    predicted, k = fit(X, train_exposure, train, True)
+    control, _ = fit(X, train_exposure, train, False)
     # Gamma random intercept around fitted NB mean, conditioning only on training years.
-    shape, rate = k + train, (k + predicted) * years / predicted
+    shape, rate = k + train, (k + predicted) / (predicted * ratio)
     annual = rng.gamma(shape, 1 / rate, (1000, len(rows)))
     future = rng.poisson(annual)
     severe = serious[:, :-1].sum(axis=1)
@@ -93,12 +100,21 @@ def run(params: dict) -> dict:
     prices = np.stack(costs, axis=1)
     means = benefits.mean(axis=0)
     m = len(names)
+    if len(set(names)) != len(names):
+        raise ValueError("Measure names must be unique")
+    # 🔴 MANUAL: supply reviewed applicability lists. Omitted means assumed eligible.
+    allowed = np.ones(prices.shape, dtype=bool)
+    for i, row in enumerate(rows):
+        rules = row.get("eligible", names)
+        if not isinstance(rules, list) or any(name not in names for name in rules):
+            raise ValueError("eligible must be a list of known measures")
+        allowed[i] = [name in rules for name in names]
     downside_weight = float(params.get("downside_weight", 0))
     if not 0 <= downside_weight <= 1:
         raise ValueError("Downside weight must be a fraction")
     # Additive segment quantiles are a conservative ranking score, not portfolio VaR.
     utility = (1-downside_weight)*means + downside_weight*np.quantile(benefits, .05, axis=0)
-    res = milp(-utility.ravel(), integrality=1, bounds=Bounds(0, 1),
+    res = milp(-utility.ravel(), integrality=1, bounds=Bounds(0, allowed.ravel().astype(float)),
                constraints=[LinearConstraint(prices.ravel(), ub=budget),
                             LinearConstraint(np.repeat(np.eye(len(rows)), m, axis=1), ub=1)],
                options={"time_limit": 3.0})
@@ -106,27 +122,35 @@ def run(params: dict) -> dict:
         raise ValueError("No feasible portfolio returned")
     chosen = res.x.reshape(prices.shape) > .5
     spend = float(prices[chosen].sum())
-    if spend > budget + 1e-6 or (chosen.sum(axis=1) > 1).any():
+    if (chosen & ~allowed).any() or spend > budget + 1e-6 or (chosen.sum(axis=1) > 1).any():
         raise ValueError("Rejected infeasible portfolio")
     total = benefits[:, chosen].sum(axis=1)
     def interval(a):
         return np.quantile(a, [.05, .5, .95]).tolist()
     segments = []
     for i, row in enumerate(rows):
-        j = int(chosen[i].argmax() if chosen[i].any() else (means[i] / prices[i]).argmax())
+        j = int(chosen[i].argmax() if chosen[i].any() else np.where(allowed[i], means[i] / prices[i], -1).argmax())
+        eligible = bool(allowed[i].any())
         segments.append(dict(id=str(row["id"]), x=float(xy[i, 0]), y=float(xy[i, 1]),
                              observed=int(actual[i]), serious=int(serious[i, -1]),
                              annual=float(shape[i]/rate[i]), risk=interval(annual[:, i]),
                              predictive=interval(future[:, i]), residual=float(residual[i]),
-                             measure=names[j], funded=bool(chosen[i, j]), cost=float(prices[i, j]),
-                             benefit=float(means[i, j]), per_mnok=float(means[i, j]/prices[i, j])))
-    return dict(downside_weight=downside_weight, evidence="Unverified inventory + modelled effects" if supplied else "Synthetic grid + assumed effects",
+                             eligible=eligible, measure=names[j] if eligible else "No eligible measure", funded=bool(chosen[i, j]), cost=float(prices[i, j]) if eligible else None,
+                             benefit=float(means[i, j]) if eligible else None, per_mnok=float(means[i, j]/prices[i, j]) if eligible else None))
+    lo, hi = np.quantile(future, [.05, .95], axis=0)
+    calibration = {}
+    for region in sorted({str(r.get("region", "all")) for r in rows}):
+        mask = np.array([str(r.get("region", "all")) == region for r in rows])
+        calibration[region] = dict(n=int(mask.sum()), bias=float(residual[mask].mean()),
+                                   coverage=float(((actual >= lo) & (actual <= hi))[mask].mean()))
+    return dict(calibration=calibration, assumed_eligibility=sum("eligible" not in r for r in rows), downside_weight=downside_weight, evidence="Unverified inventory + modelled effects" if supplied else "Synthetic grid + assumed effects",
                 inputs=rows, measures=priors, segments=segments, spend=spend, budget=budget,
                 weighted_benefit=interval(total), moran=moran, nb_shape=k,
                 mae={name: float(np.abs(actual - y).mean()) for name, y in
-                     [("Poisson", control / years), ("NB", predicted / years), ("EB", shape / rate)]},
+                     [("Poisson", control * ratio), ("NB", predicted * ratio), ("EB", shape / rate)]},
                 audit=dict(seed=int(params.get("seed",52)), solver_status=res.message, gap=res.mip_gap,
                            violations=[], baseline="No treatment, zero avoided burden",
                            uncertainty="Conditional P05/P50/P95, 1000 draws",
                            evidence="Unverified inventory" if supplied else "Synthetic"))
+
 

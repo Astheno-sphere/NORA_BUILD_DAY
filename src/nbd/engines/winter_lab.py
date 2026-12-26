@@ -10,7 +10,10 @@ DEFAULT = dict(seed=21, hours=24, trucks=4, shift_h=10, hopper_kg=400, brine_l=3
                fuel_l_km=0.42, inventory_kg=6000, inventory_l=3000, reload_min=12,
                plough=1, failure_hour=6, failure_truck=-1, sigma=1, residual=2,
                salt_price=2, litre_price=22, driver_rate=420, brine_price=1,
-               bridge=1, tunnel=1, available=1, risk_weight=40)
+               bridge=1, tunnel=1, available=1, risk_weight=40, reload_bays=1,
+               thermal_capacity_kj=240, albedo=.2, ground_conductance=5,
+               dry_mu=.77, ice_penalty=.55, wet_penalty=.14, snow_penalty=.2,
+               friction_target=.5, bundle=1)
 
 
 def number(x, low=0, high=1e5):
@@ -166,24 +169,60 @@ def run(params):
     forecasts = [[weather[min(h+k, len(weather)-1)][0]+rng.gauss(0, p["sigma"])
                   for k in range(3)] for h in range(len(weather))]
 
+    if type(p["reload_bays"]) is not int or not 1 <= p["reload_bays"] <= 20:
+        raise ValueError("Use 1–20 depot bays")
+    number(p["thermal_capacity_kj"], 1)
+    for k in ("dry_mu","ice_penalty","wet_penalty","snow_penalty","friction_target","albedo"):
+        number(p[k], 0, 1)
+    relief = params.get("relief_hours", [])
+    if any(type(h) is not int or not 0 < h < p["hours"] for h in relief):
+        raise ValueError("Relief requires whole hours inside the replay")
+    # 🔴 MANUAL: approved probes keyed by [hour, edge, surface °C, observed friction].
+    # Use temperature as forcing. Friction is held out for error estimation.
+    probes = {}
+    for h,i,temp,obs in params.get("probes", []):
+        if type(h) is not int or type(i) is not int or not (0 <= h < p["hours"] and 0 <= i < len(edges)) or (h,i) in probes:
+            raise ValueError("Invalid or duplicate probe")
+        probes[h,i] = number(temp,-80,80), number(obs,0,1.5)
+
     def simulate(policy, failure):
         states = [(p["residual"], 0., 0., 0.) for _ in edges]
         rows, jobs, violations = [], [], []
         work = [0.] * len(fleet)
+        duty = work.copy()
+        prior = [weather[0][0]] * len(edges)
+        errors = []
         stock, tank = p["inventory_kg"], p["inventory_l"]
         loads = [[0., 0.] for _ in fleet]
         risk = kg = fuel = sensitive_loss = litres = 0.
         for h, (air, mm, wind, sun, traffic) in enumerate(weather):
             clock = [0.] * len(fleet)
-            for i in sorted(range(len(edges)), key=lambda j: -sum(states[j][2:])):
+            bays = [0.] * p["reload_bays"]
+            if h in relief:
+                duty = clock.copy()
+            # Implicit one-node thermal slab. Deep boundary is initial air temperature.
+            forcing, pending, served = {}, {}, {}
+            for i, (_, _, km, kind, protected) in enumerate(edges):
                 _, _, km, kind, protected = edges[i]
-                t = air + sun*.004 + (1 if kind == "tunnel" else -1 if kind == "bridge" else 0)
+                convection = 6 + 3*wind
+                ground = 0 if kind == "bridge" else p["ground_conductance"]
+                radiation = 0 if kind == "tunnel" else sun*(1-p["albedo"])-35
+                inertia = p["thermal_capacity_kj"]/3.6
+                thermal = (prior[i]*inertia + air*convection + weather[0][0]*ground + radiation)/(inertia+convection+ground)
+                t = probes.get((h,i), (thermal,None))[0]
+                prior[i] = t
                 rain = 0 if kind == "tunnel" else mm
                 wet = bool(rain or sum(states[i][1:]))
                 fc = [x+t-air for x in forecasts[h]]
                 request = dose(policy, h, states[i], t, wet, fc, p, protected)
-                options = []
+                forcing[i] = t, rain, fc, request, thermal
                 if request or states[i][3] > .5:
+                    pending[i] = request
+            for i in sorted(range(len(edges)), key=lambda j: -sum(states[j][2:])):
+                _, _, km, kind, protected = edges[i]
+                t, rain, fc, request, thermal = forcing[i]
+                options = []
+                if i in pending:
                     for j, v in enumerate(fleet):
                         if not v["available"] or (j == failure and h >= p["failure_hour"]):
                             continue
@@ -193,26 +232,45 @@ def run(params):
                         path = cache[key]
                         if not path or (not request and not v["plough"]):
                             continue
-                        mass = km*v["width_m"]*min(v["dose"], request)
-                        if request and not mass:
-                            continue
-                        brine = mass*v["brine_l_kg"]
                         left, fluid = loads[j]
-                        reload = left < mass or fluid < brine
-                        fill = min(stock, v["hopper_kg"]-left) if reload else 0
-                        pump = min(tank, v["brine_l"]-fluid) if reload and brine else 0
-                        if mass > left+fill or brine > fluid+pump:
-                            continue
                         length = sum(edges[e][2] for e in path)
-                        wait = v["reload_min"] if reload else 0
-                        dt = wait+60*(km/v["service_kmh"]+(length-km)/v["travel_kmh"])
-                        if clock[j]+dt <= 60 and work[j]+dt <= v["shift_h"]*60:
-                            options.append((clock[j]+dt, j, path, dt, wait, mass, brine, fill, pump, length))
+                        bay = min(range(len(bays)), key=bays.__getitem__)
+                        service = {}
+                        # Opportunistically treat other pending edges on the legal loop.
+                        # Keep the last feasible bundle so extra jobs cannot drop the target.
+                        for e in dict.fromkeys([i] + (path if p["bundle"] else [])):
+                            if e not in pending or (not pending[e] and not v["plough"]):
+                                continue
+                            if pending[e] and not v["dose"]:
+                                continue
+                            trial = {**service, e:min(v["dose"], pending[e])}
+                            mass = sum(edges[k][2]*v["width_m"]*x for k,x in trial.items())
+                            brine = mass*v["brine_l_kg"]
+                            reload = left < mass or fluid < brine
+                            fill = min(stock, v["hopper_kg"]-left) if reload else 0
+                            pump = min(tank, v["brine_l"]-fluid) if reload and brine else 0
+                            if mass > left+fill or brine > fluid+pump:
+                                if e == i:
+                                    break
+                                continue
+                            queue = max(0., bays[bay]-clock[j]) if reload else 0
+                            wait = queue + (v["reload_min"] if reload else 0)
+                            treated = sum(edges[k][2] for k in trial)
+                            dt = wait+60*(treated/v["service_kmh"]+(length-treated)/v["travel_kmh"])
+                            if clock[j]+dt <= 60 and duty[j]+dt <= v["shift_h"]*60:
+                                service = trial
+                                options.append((-len(service),clock[j]+dt,j,path,dt,wait,mass,brine,fill,pump,length,bay,queue,service))
+                            elif e == i:
+                                break
                     if not options:
+                        pending.pop(i)
                         violations.append([h, i, "No available legal trip within hour, inventory and shift"])
                 added, plough = 0., False
                 if options:
-                    end, j, path, dt, wait, mass, brine, fill, pump, length = min(options)
+                    _, end, j, path, dt, wait, mass, brine, fill, pump, length, bay, queue, service = min(options, key=lambda a:a[:3])
+                    if wait:
+                        bays[bay] = clock[j]+wait
+                    duty[j] += dt
                     v = fleet[j]
                     stock -= fill
                     tank -= pump
@@ -221,20 +279,25 @@ def run(params):
                     kg += mass
                     litres += brine
                     fuel += length*v["fuel_l_km"]
-                    added = mass/(km*v["width_m"])
-                    plough = bool(v["plough"])
+                    for e,x in service.items():
+                        pending.pop(e)
+                        served[e] = x, bool(v["plough"]), v["width_m"]
                     jobs.append(dict(hour=h, truck=j, edge=i, path=path, start=clock[j], end=end,
-                                     reload=wait, hopper=loads[j][0], brine=loads[j][1], km=length))
+                                     reload=wait, queue_min=queue, bay=bay if wait else None,
+                                     serviced=list(service), salt_kg=mass, duty_min=duty[j], hopper=loads[j][0], brine=loads[j][1], km=length))
                     clock[j] = end
-                states[i], washed = surface(states[i], t, rain, wind, sun, traffic, added, plough)
+                added, plough, width = served.get(i,(0.,False,p["width_m"]))
+                states[i], washed = surface(states[i], t, rain, wind, 0 if kind == "tunnel" else sun, traffic, added, plough)
                 salt, water, ice, snow = states[i]
                 cover = min(1, ice/.5)
-                mu = max(.08, .77-.55*cover-.14*water-.2*min(1, snow))
-                risk += traffic*km*max(0, .5-mu)
-                loss = washed*km*p["width_m"]
+                mu = max(0., p["dry_mu"]-p["ice_penalty"]*cover-p["wet_penalty"]*water-p["snow_penalty"]*min(1, snow))
+                if (h,i) in probes:
+                    errors.append(abs(mu-probes[h,i][1]))
+                risk += traffic*km*max(0, p["friction_target"]-mu)
+                loss = washed*km*width
                 sensitive_loss += loss if protected else 0
                 probability = sum(x < -.06*salt/max(.01, water) for x in fc)/3 if water else 0
-                rows.append(dict(hour=h, edge=i, surface_c=t, air_c=air, dew_proxy_c=air-2,
+                rows.append(dict(hour=h, edge=i, surface_c=t, thermal_c=thermal, probe=int((h,i) in probes), air_c=air, dew_proxy_c=air-2,
                                  water_mm=water, salt_g_m2=salt, ice_pct=100*cover, snow_mm=snow,
                                  friction=mu, traffic=traffic, solar=sun, wind=wind, precipitation=rain,
                                  refreeze_proxy_pct=100*probability, request=request, applied=added,
@@ -243,6 +306,8 @@ def run(params):
                 +sum(work)/60*p["driver_rate"])
         return dict(policy=policy, salt_kg=kg, risk=risk, hours=sum(work)/60, nok=cost,
                     sensitive_kg=sensitive_loss, fuel_l=fuel, missed=len(violations),
+                    queue_min=sum(j["queue_min"] for j in jobs), probe_count=len(errors),
+                    friction_mae=sum(errors)/len(errors) if errors else None,
                     jobs=jobs, rows=rows, violations=violations)
     runs = [simulate(policy, p["failure_truck"]) for policy in POLICIES]
     if p["failure_truck"] >= p["trucks"]:
@@ -260,3 +325,4 @@ def run(params):
                            violations=sum(r["missed"] for r in runs), baseline="fixed",
                            uncertainty="Gaussian forecast scenario", evidence="uncalibrated"),
                 evidence="Uncalibrated scenario • supplied inputs unverified • no operational clearance")
+

@@ -373,9 +373,103 @@ def verify_scientific_run(run_id: str) -> dict:
             "refused": record.get("refused")}
 
 
+@mcp.tool()
+def probe_source(source: str) -> dict:
+    """Check a single registered public source. Never expose raw provider errors or keys."""
+    from .config import settings
+    from .connectors import probes
+    if source not in probes.PROBES:
+        return {"error": "Unknown probe", "available": sorted(probes.PROBES)}
+    if settings().offline:
+        return {"probe": source, "status": "offline"}
+    result = probes.run_all([source])[0]
+    return {key: result[key] for key in ("probe", "status", "ms")}
+
+
+@mcp.tool()
+def validate_dataset(contract: str, rows: list[dict]) -> dict:
+    """Validate up to 5000 supplied records against a connector contract without retaining them."""
+    import pandas as pd
+    from .contracts import validate_frame
+    if not 1 <= len(rows) <= 5000:
+        return {"valid": False, "error": "Expected 1 to 5000 rows"}
+    frame = pd.DataFrame(rows)
+    try:
+        if "time" in frame:
+            stamps = [pd.Timestamp(t) for t in frame["time"]]
+            if any(t.tzinfo is None for t in stamps):
+                raise ValueError("Timestamp requires an offset")
+            frame["time"] = pd.to_datetime(stamps, utc=True)
+        validate_frame(contract, rows[0] if contract == "brreg_lookup" and len(rows) == 1 else frame)
+    except (ValueError, TypeError, KeyError) as exc:
+        return {"valid": False, "error": type(exc).__name__, "contract": contract}
+    return {"valid": True, "contract": contract, "count": len(rows), "field_verified": False}
+
+
+@mcp.tool()
+def decision_card(run_id: str) -> dict:
+    """Read the decision, baseline contract and evidence scope of a stored run."""
+    run = system.load_run(run_id)
+    if not run or not run.get("all_passed"):
+        return {"run_id": run_id, "error": "Missing or refused run"}
+    card = {k: run.get(k) for k in ("run_id", "decision", "owner", "objective", "claim_scope",
+                                    "assumptions", "pilot", "data_inputs", "checks", "contract")}
+    card["current_contract"] = system.load_contract(run["contract"])
+    return card
+
+
+@mcp.tool()
+def elicit_decision(demo: str, answers: dict) -> dict:
+    """Find missing pilot commitments before opening a study."""
+    if demo not in SOLUTIONS:
+        return {"error": "Unknown workflow"}
+    contract = system.load_contract(system.DEMO_META[demo]["contract"])
+    required = ("owner", "choice", "review_date", "baseline", "metric", "unit", "evidence_source")
+    missing = [key for key in required if not str(answers.get(key) or "").strip()]
+    return {"demo": demo, "decision": contract.get("decision"), "missing": missing,
+            "candidate_metrics": contract.get("kpis", []), "ready_for_review": not missing}
+
+
+@mcp.tool()
+def open_pilot(run_id: str, answers: dict, confirm: bool = False) -> dict:
+    """Preview or explicitly record a local pilot review against an accepted workflow."""
+    from .decisions import record_decision
+    run = system.load_run(run_id)
+    if not run or not run.get("all_passed"):
+        return {"error": "Missing or refused run"}
+    form = elicit_decision(run["demo"], answers)
+    if form["missing"]:
+        return form
+    metrics = {k["key"]: k["unit"] for k in run["kpis"]}
+    if metrics.get(answers["metric"]) != answers["unit"]:
+        return {"error": "Select an existing run metric and matching unit", "metrics": metrics}
+    if not confirm:
+        return {**form, "recorded": False}
+    notes = json.dumps({k: answers[k] for k in ("baseline", "evidence_source", "unit")})
+    return record_decision(run_id, answers["choice"], answers["owner"], answers["review_date"],
+                           kpi=answers["metric"], notes=notes, direction=answers.get("direction"))
+
+
+@mcp.resource("nbd://ledger/summary")
+def ledger_summary() -> str:
+    """Aggregate review status without sharing private pilot notes."""
+    from .decisions import summary
+    return json.dumps(summary(), default=str)
+
+
+@mcp.resource("nbd://reports/{run_id}")
+def stored_report(run_id: str) -> str:
+    """Return accepted report metrics through the existing integrity-aware reader."""
+    run = system.load_run(run_id)
+    if not run or not run.get("all_passed"):
+        return json.dumps({"error": "Missing or refused run"})
+    return json.dumps(_run_view(run), default=str)
+
+
 def main() -> None:
     mcp.run()
 
 
 if __name__ == "__main__":
     main()
+

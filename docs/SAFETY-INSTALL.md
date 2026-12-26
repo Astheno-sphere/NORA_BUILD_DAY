@@ -14,3 +14,5 @@ Try budget 20 then 60 on identical inputs. Check feasibility, allocation changes
 
 Only loaded travel is minimised over edge staging points. The schedule is greedy. The trial chart uses descriptive population SD, not calibrated process limits. The roof is an axonometric schematic with paths. Supplemental views show a rotating conceptual panel array, sampled walking distance per cell, activity totals and material split. Crane collision planning, measured paths, site constraints and ergonomic validation remain open.
 
+
+Supply annual_aadt arrays matching the crash years, a region and eligible treatment names per segment. An empty eligibility list excludes a segment. Use held-out regional calibration diagnostics before comparing portfolios. Installation supports blocked_stages, reach_m and aggregate observations containing install_min, crane_min, panels and defects. Never supply staff identifiers.

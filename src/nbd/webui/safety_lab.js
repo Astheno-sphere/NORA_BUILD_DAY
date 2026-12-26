@@ -34,7 +34,9 @@ export function mount(root, execute) {
         return '<path d="M490 290L730 50" stroke="#778899"/>'+rows.map((r,i)=>`<circle data-i="${i}" cx="${490+240*r.annual/m}" cy="${290-240*r.observed/m}" r="4" fill="${i===selected?'gold':'#77bdce'}"/>`).join('')})()}
       </svg>
       <p>${safe(s.id)} · ${s.serious} serious of ${s.observed} held-out crashes · risk ${s.risk.map(fmt).join(' / ')} · predictive counts ${s.predictive.map(fmt).join(' / ')} · residual ${fmt(s.residual)}</p>
-      <p>${safe(s.measure)} · ${fmt(s.cost)} MNOK · ${fmt(s.per_mnok)} weighted benefit/MNOK · ${s.funded?'Selected':'Best local ratio, excluded from portfolio'}</p>
+      <p>${d.assumed_eligibility} segments assume all measures eligible. Held-out nominal 90% count interval coverage by region</p>
+      ${Object.entries(d.calibration).map(([key,v])=>`<div>${safe(key)} · n=${v.n} · ${fmt(100*v.coverage)}% covered · observed minus predicted ${fmt(v.bias)}</div>`).join("")}
+      <p>${safe(s.measure)}${s.eligible?` · ${fmt(s.cost)} MNOK · ${fmt(s.per_mnok)} weighted benefit/MNOK · ${s.funded?"Selected":"Best local ratio, excluded from portfolio"}`:""}</p>
       <p>Holdout MAE ${Object.entries(d.mae).map(([k,v])=>k+' '+fmt(v)).join(' · ')} · Residual Moran I ${d.moran==null?'undefined':fmt(d.moran)}</p>
       <h3>Budget allocation · selected measures</h3>
       <div style="display:flex">${funded.map(r=>`<button data-i="${rows.indexOf(r)}" style="padding:0;width:${100*r.cost/d.budget}%;height:20px;background:#409f99" title="${safe(r.id).replaceAll('"','&quot;')}"></button>`).join('')}</div>
@@ -54,4 +56,5 @@ export function mount(root, execute) {
     } catch(err) {out.textContent=err.message}
   }
 }
+
 

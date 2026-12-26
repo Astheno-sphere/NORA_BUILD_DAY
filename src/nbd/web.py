@@ -100,7 +100,7 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0") or 0)
         except ValueError:
             raise ValueError("invalid Content-Length")
-        if length < 0 or length > (16_000_000 if urlparse(self.path).path == "/api/experiment" else 1_000_000):
+        if length < 0 or length > (16_000_000 if urlparse(self.path).path in ("/api/experiment","/api/jobs/submit") else 1_000_000):
             raise ValueError("request body too large")
         raw = self.rfile.read(length) if length else b"{}"
         try:
@@ -258,6 +258,22 @@ class Handler(BaseHTTPRequestHandler):
             self._error(400, str(exc))
             return
 
+        if path.startswith("/api/jobs/"):
+            from .jobs import identity, request
+            database = os.getenv("NBD_STUDY_DB")
+            if not database or not Path(database).is_file():
+                self._error(503, "Start the private study worker first")
+                return
+            try:
+                actor = identity(self.headers.get("X-Study-Token", ""))
+                self._json(request(database, actor, path.rsplit("/", 1)[-1], payload))
+            except PermissionError:
+                self._error(403, "Study access denied")
+            except (ValueError, KeyError, TypeError) as exc:
+                self._error(400, str(exc))
+            except Exception:
+                self._error(503, "Queue unavailable")
+            return
         if path == "/api/winter-inputs":
             from .connectors.molde_lab import snapshot
             try:
@@ -402,3 +418,4 @@ def serve(host: str = "127.0.0.1", port: int = 3000) -> None:
 
 if __name__ == "__main__":
     serve()
+

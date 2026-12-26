@@ -19,9 +19,18 @@ h2,h3{margin:0 0 14px;letter-spacing:-.03em}h2{font-size:26px}summary{cursor:poi
 <div class="row"><button id="full">Full screen</button><button id="save" disabled>Export private run</button><button id="report" disabled>Print report</button>
 <details><summary>Access</summary><input id="token" type="password" autocomplete="off" placeholder="Local server token"></details></div>
 <p id="notice">Research draft · Unvalidated simulations. Defaults are assumptions. Uploaded records remain unverified. Use a trusted local server. Exports contain the input data.</p>
+<details class="card"><summary>Private worker queue · optional</summary>
+<p>Queue mode stores inputs and results in your configured local study database. Keep it off for in-memory runs.</p>
+<label><input id="asyncMode" type="checkbox"> Queue next experiment</label>
+<input type="password" id="studyKey" autocomplete="off" placeholder="Study token">
+<input id="jobId" placeholder="Job ID">
+<button id="jobStatus">Status</button> <button id="jobCancel">Cancel waiting job</button>
+<button id="jobExport">Download packet</button> <button id="jobMetrics">Queue metrics</button>
+<pre id="jobNote"></pre></details>
 <div id="trial" role="status"></div>
 <div id="studio" class="card"></div>
 <div id="extra"></div>
 <details class="card" id="record"><summary>Evidence, constraints and scenario comparison</summary><pre></pre></details>
 <details class="card" id="tools"><summary>Optional components · discovery only</summary><pre></pre></details>
 </main><script type="module" src="/workspaces.js"></script></html>
+

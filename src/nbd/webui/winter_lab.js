@@ -1,6 +1,6 @@
 export function mount(root, execute) {
   root.innerHTML = `<h2>Molde / Winter operations</h2>
-    <details><summary>Inputs · JSON overrides and imports</summary>
+    <details><summary>Inputs · JSON overrides and imports</summary><p>relief_hours takes a list of hour indices. probes takes rows [hour, edge, °C, observed μ]. Temperature overrides the slab. Friction MAE only has meaning for the matching historical policy. Confirm the edge mapping before use.</p>
     <textarea rows="10" style="width:100%">{"hours":24,"trucks":4,"failure_truck":-1,"failure_hour":6,"dose":12}</textarea></details>
     <label><input type="checkbox" id="osm"> Local Molde graph · © OpenStreetMap contributors</label>
     <label><input type="checkbox" id="met"> MET Norway forecast</label>
@@ -43,8 +43,8 @@ export function mount(root, execute) {
       }
       const x=scale(0,810), y=scale(1,300), f=v=>Number(v).toFixed(2)
       box.innerHTML=`<p>Scenario costs · risk index · ★ Pareto frontier · missed trips require review</p>
-      <table><thead><tr>${'Policy kg Risk Hours NOK Sensitive-kg Fuel-L Missed'.split(' ').map(k=>'<th>'+k+'</th>').join('')}</tr></thead>
-      <tbody>${d.runs.map((s,i)=>`<tr><td><button data-p="${i}">${s.policy} ${s.frontier?'★':''}</button></td>${[s.salt_kg,s.risk,s.hours,s.nok,s.sensitive_kg,s.fuel_l,s.missed].map(v=>'<td>'+f(v)+'</td>').join('')}</tr>`).join('')}</tbody></table>
+      <table><thead><tr>${'Policy kg Risk Hours NOK Sensitive-kg Fuel-L Missed Queue-min μ-MAE'.split(' ').map(k=>'<th>'+k+'</th>').join('')}</tr></thead>
+      <tbody>${d.runs.map((s,i)=>`<tr><td><button data-p="${i}">${s.policy} ${s.frontier?'★':''}</button></td>${[s.salt_kg,s.risk,s.hours,s.nok,s.sensitive_kg,s.fuel_l,s.missed,s.queue_min,s.friction_mae].map(v=>'<td>'+(v==null?"—":f(v))+'</td>').join('')}</tr>`).join('')}</tbody></table>
       <div style="position:sticky;top:0;background:#123041;color:white;padding:10px"><button id="play">▶ / Ⅱ</button>
       <input type="range" min="0" max="${60*n-1}" value="0" style="width:42%">
       <select>${['friction','surface_c','salt_g_m2','runoff_kg','ice_pct','snow_mm','applied'].map(k=>'<option>'+k+'</option>').join('')}</select> <b></b></div>
@@ -85,8 +85,8 @@ export function mount(root, execute) {
         ${forecast(history,h)}
         ${d.config.failure_truck>=0?`<p>Failure minus uninterrupted · ${f(r.failure_delta.hours)} truck hours · ${f(r.failure_delta.missed)} missed · ${f(r.failure_delta.nok)} NOK · ${f(r.failure_delta.risk)} risk units</p>`:""}
         <h3>Dispatch · click a trip to inspect</h3>
-        ${d.fleet.map((_,i)=>`Truck ${i}<div style="position:relative;height:25px;background:#dce6ed">${jobs.filter(j=>j.truck===i).map(j=>`<button data-edge="${j.edge}" title="Remaining ${f(j.hopper)} kg · ${f(j.brine)} L · reload ${j.reload} min" style="position:absolute;overflow:hidden;padding:0;left:${j.start/0.6}%;width:${(j.end-j.start)/0.6}%">${j.edge}</button>`).join('')}</div>`).join('')}
-        <p>Edge ${edge} · request / applied in g/m² · forecast ± band in °C. Risk increases as friction falls below 0.5.</p>
+        ${d.fleet.map((_,i)=>`Truck ${i}<div style="position:relative;height:25px;background:#dce6ed">${jobs.filter(j=>j.truck===i).map(j=>`<button data-edge="${j.edge}" title="Remaining ${f(j.hopper)} kg · ${f(j.brine)} L · queue ${f(j.queue_min)} min · driver ${f(j.duty_min)} min · edges ${j.serviced.join(",")}" style="position:absolute;overflow:hidden;padding:0;left:${j.start/0.6}%;width:${(j.end-j.start)/0.6}%">${j.edge}</button>`).join('')}</div>`).join('')}
+        <p>Edge ${edge} · request / applied in g/m² · forecast ± band in °C. Risk increases as friction falls below ${f(d.config.friction_target)}.</p>
         <div style="overflow:auto;max-height:360px"><table><thead><tr>${Object.keys(history[0]).map(k=>'<th>'+k+'</th>').join('')}</tr></thead>
         <tbody>${history.map(a=>`<tr style="background:${a.hour===h?'#ceebed':'transparent'}">${Object.values(a).map(v=>'<td>'+f(v)+'</td>').join('')}</tr>`).join('')}</tbody></table></div>
         <details><summary>Missed jobs · ${r.missed}</summary>${r.violations.map(a=>a.join(' · ')).join('<br>')}</details>`
@@ -107,3 +107,4 @@ export function mount(root, execute) {
     }catch(e){q('output').textContent=e.message}
   }
 }
+

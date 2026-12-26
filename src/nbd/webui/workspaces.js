@@ -18,15 +18,49 @@ $('#save').onclick=()=>{
 function summary(r){
   if(model==='winter')return Object.fromEntries(r.runs.map(x=>[x.policy,{salt_kg:x.salt_kg,risk:x.risk,cost_NOK:x.nok,missed:x.missed}]))
   if(model==='safety')return {spend:r.spend,weighted_benefit:r.weighted_benefit,holdout_MAE:r.mae}
-  if(model==='solar')return {size:r.size,NPV_NOK:r.npv,spot_sensitivity:r.npv_quantiles}
+  if(model==='solar')return {size:r.size,NPV_NOK:r.npv,financial_sensitivity:r.npv_quantiles}
   return {before:r.before.makespan,after:r.after.makespan}
+}
+async function job(action,body={id:$('#jobId').value}){
+  const response=await fetch('/api/jobs/'+action,{method:'POST',headers:{
+    'Content-Type':'application/json','X-NBD-Token':$('#token').value,'X-Study-Token':$('#studyKey').value
+  },body:JSON.stringify(body)})
+  const data=await response.json()
+  if(!response.ok)throw Error(data.error||response.statusText)
+  return data
+}
+for(const [id,action] of Object.entries({jobCancel:'cancel',jobStatus:'status',jobMetrics:'metrics',jobExport:'download'})){
+  $('#'+id).onclick=async()=>{
+    try{
+      const data=await job(action)
+      if(data.packet){
+        const a=document.createElement('a')
+        a.href=URL.createObjectURL(new Blob([data.packet],{type:'application/json'}))
+        a.download='private-study.json'
+        a.click()
+        setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+      }else $('#jobNote').textContent=JSON.stringify(data,null,2)
+    }catch(e){$('#jobNote').textContent=e.message}
+  }
+}
+async function queued(params,ticket){
+  const {id}=await job('submit',{model,params,parent:last?.id})
+  $('#jobId').value=id
+  for(let attempt=0;attempt<600&&ticket===generation;attempt++){
+    const s=await job('status',{id})
+    $('#trial').textContent=id+' · '+s.state
+    if(s.state==='complete')return (await job('download',{id})).packet
+    if(!['queued','running'].includes(s.state))throw Error(s.error||s.state)
+    await new Promise(resolve=>setTimeout(resolve,2000))
+  }
+  throw Error('Automatic polling stopped. Use the job ID to retrieve the result.')
 }
 async function execute(params){
   const ticket=++generation
   $('#save').disabled=$('#report').disabled=true
   $('#trial').textContent='Computing · previous charts are stale until this run completes'
   $('#extra').replaceChildren()
-  const response=await fetch('/api/experiment',{method:'POST',headers:{'Content-Type':'application/json','X-NBD-Token':$('#token').value},
+  const response=$('#asyncMode').checked?{ok:true,text:()=>queued(params,ticket)}:await fetch('/api/experiment',{method:'POST',headers:{'Content-Type':'application/json','X-NBD-Token':$('#token').value},
     body:JSON.stringify({model,params,parent:last?.id})})
   const bytes=await response.text()
   if(ticket!==generation)throw Error('Superseded by later inputs')
@@ -82,3 +116,4 @@ try{
   $('#studio').innerHTML='<a href="/labs#'+workflows[model]+'">Open existing workflow</a>'
   $('#trial').textContent=e.message
 }
+
