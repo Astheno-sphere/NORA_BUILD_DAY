@@ -31,6 +31,8 @@ Run `NBD_OFFLINE=1 nbd serve` in an installed checkout, then open [Industrial wo
 
 Save the private run JSON before leaving a study. It includes supplied inputs. Use the [replay instructions](docs/RUNBOOK.md) on the same revision. The studies supplement the ten standard workflows below.
 
+See [pilot inputs and private workers](docs/OPERATIONS.md) for meter reconciliation, friction checks, eligibility, crew calibration, queued studies and MCP pilot tools.
+
 ## Quick start
 
 Use Python 3.12 for a first checkout. The project declares Python 3.10 or later. CI targets 3.11, 3.12 and 3.13. Run from the repository root so the problem definitions and evaluation code are available.

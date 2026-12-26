@@ -23,15 +23,13 @@ Packing uses gross usable area and whole modules. No spatial roof or shadow solv
 Dispatch follows PV surplus and load deficit with perturbed requests, limited by
 available power, energy, reserve and temperature-dependent losses. No grid charging.
 The first hour starts at minimum SOC. No terminal credit. Monthly peak charges
-compare against grid-only demand. Annual flows use aggregate degradation scaling
-including an approximate common SOH multiplier on benefits, without hourly
-redispatch each year. Cell replacement occurs at year end. LCOS includes foregone
+compare against grid-only demand. The engine replays the reference year hourly over the project life. It resets usable storage to empty each January and applies load growth, generation shocks, degradation and battery ageing. Cell replacement occurs at year end. LCOS includes foregone
 exports. Payback requires sustained discounted recovery. IRR is omitted when
-ambiguous or outside the search bracket. Percentiles represent 200 seeded spot
-multipliers on fixed dispatch, excluding demand and weather uncertainty.
+ambiguous or outside the search bracket. Percentiles vary spot prices, demand tariffs and cell cost across 200 draws conditional on one seeded physical trajectory.
 The design grid samples requested and reduced capacities. It cannot certify optimality.
 
 Later validation should cover leap years, DST folds, duplicates, zero generation,
 inverter clipping, AC and SOC balances, replacement timing and an independently
 priced bill. Compare synthetic and authorized metered years. Chart views use
 elapsed hours. Additional views include an annual transfer Sankey, sensitivity tornado, sampled design table and rotatable roof with conceptual OBJ export. These are research diagrams. Site survey, mounting details and spatial irradiance remain outside the model.
+Optional CSV fields include pv_observed_kw, import_fee (NOK/kWh) and peak_NOK_kW (constant within each month). Use the monthly bill breakdown and observed PV errors to check the model against a tariff and meter. This is a self-consumption heuristic with an assumed annual reset.

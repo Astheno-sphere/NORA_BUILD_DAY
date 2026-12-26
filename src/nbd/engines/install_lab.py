@@ -53,6 +53,24 @@ def replay(p, points, stage, draws, improved):
 
 def run(params: dict) -> dict:
     p = {**DEFAULTS, **params}
+    observations = p.pop("observations", [])
+    if observations:
+        # 🔴 MANUAL: approve anonymised team summaries. Records must be per-panel
+        # times for a common team setup with a separate observed lift duration.
+        if not isinstance(observations, list) or not 3 <= len(observations) <= 1000:
+            raise ValueError("Provide 3–1000 aggregate observations")
+        for r in observations:
+            if set(r) != {"install_min","crane_min","panels","defects"} or not all(
+                    type(v) in (float, int) and np.isfinite(v) for v in r.values()):
+                raise ValueError("Expected only numeric install_min, crane_min, panels and defects")
+            if (min(r["install_min"],r["crane_min"],r["panels"]) <= 0
+                    or not 0 <= r["defects"] <= r["panels"] or r["panels"] % 1 or r["defects"] % 1):
+                raise ValueError("Invalid observation")
+        # Treat supplied times as empirical rates. Do not count learning twice.
+        for key in ("install_min","crane_min"):
+            p[key] = float(np.average([r[key] for r in observations], weights=[r["panels"] for r in observations]))
+        p["learning"] = 0.
+        p["defect"] = sum(r["defects"] for r in observations)/sum(r["panels"] for r in observations)
     for k in DEFAULTS:
         if not np.isfinite(p[k]) or p[k] < 0:
             raise ValueError(k)
@@ -66,21 +84,35 @@ def run(params: dict) -> dict:
     rng = np.random.default_rng(int(p["seed"]))
     points = np.array([[x + .5, 2*y + 1.] for y in range(p["rows"]) for x in range(p["columns"])])
     candidates = np.array([[float(x), 0.] for x in range(p["columns"]+1)])
+    blocked = p.get("blocked_stages", [])
+    radius = float(p.get("reach_m", 100))
+    if (not np.isfinite(radius) or radius <= 0 or not isinstance(blocked, list)
+            or any(type(i) != int or not 0 <= i <= p["columns"] for i in blocked)):
+        raise ValueError("Check excluded staging indices and crane reach")
+    candidates = np.array([c for i,c in enumerate(candidates)
+                           if i not in blocked and np.linalg.norm(c-points,axis=1).max() <= radius])
+    if not len(candidates):
+        raise ValueError("No permitted staging point reaches every panel")
     distances = [float(np.linalg.norm(points - c, axis=1).sum()) for c in candidates]
     best = candidates[np.argmin(distances)]
     samples = []
     for i in range(p["repeats"]):
         draws = (rng.lognormal(-.02, .2, len(points)), rng.random(len(points)),
                  float(rng.uniform(0, len(points)*p["install_min"]/p["crews"])))
+        if observations:
+            j = int(rng.integers(len(observations)))
+            obs = observations[j]
+            draws = (np.full(len(points), obs["install_min"]/p["install_min"]), draws[1], draws[2])
         a = replay(p, points, candidates[0], draws, False)
         b = replay(p, points, best, draws, True)
         if not i:
             before, after = a, b
         samples.append([a["makespan"], b["makespan"]])
     times = np.array(samples)
-    return dict(params=p, before=before, after=after, samples=samples, staging_cost_m=distances,
-                audit=dict(seed=p["seed"], evidence="Seeded synthetic team replay",
+    return dict(calibration_rows=len(observations), permitted_stages=candidates.tolist(), params=p, before=before, after=after, samples=samples, staging_cost_m=distances,
+                audit=dict(seed=p["seed"], evidence="Unverified team summaries + simulation" if observations else "Seeded synthetic team replay",
                            solver_status="Enumerated staging by total loaded distance", gap=0,
                            baseline=before["makespan"], violations=[],
                            uncertainty=np.quantile(times[:,0]-times[:,1], [.05,.5,.95]).tolist()))
+
 
