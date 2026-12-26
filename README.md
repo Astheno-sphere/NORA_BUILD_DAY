@@ -2,6 +2,8 @@
 
 # NORA Build Day
 
+**Engineering labs · draft** — Simulate winter treatment and road safety investments for Statens vegvesen, then explore battery dispatch and installation productivity for FUSen. [Goals, starting scores and evidence requirements](docs/ENGINEERING-LABS.md). Changes on this branch await verification.
+
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/arch-dark.svg"><img alt="Decision engine architecture" src="assets/arch-light.svg"></picture>
 
 *Interactive version: [docs/architecture.html](docs/architecture.html) · System map: [docs/SYSTEM.md](docs/SYSTEM.md) · How it works: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) · Reality ledger: [docs/LEDGER.md](docs/LEDGER.md) · Tool map: [docs/TOOLS.md](docs/TOOLS.md) · Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md) · Backtests: [docs/BACKTEST.md](docs/BACKTEST.md) · BarentsWatch AIS: [docs/BARENTSWATCH-AIS.md](docs/BARENTSWATCH-AIS.md) · OSM twin: [docs/OSM-TWIN.md](docs/OSM-TWIN.md)*
