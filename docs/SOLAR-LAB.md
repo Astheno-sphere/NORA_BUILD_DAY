@@ -34,5 +34,4 @@ The design grid samples requested and reduced capacities. It cannot certify opti
 Later validation should cover leap years, DST folds, duplicates, zero generation,
 inverter clipping, AC and SOC balances, replacement timing and an independently
 priced bill. Compare synthetic and authorized metered years. Chart views use
-elapsed hours. Flow and sensitivity values are tabular, with Sankey, tornado,
-3D roof and continuous design-surface rendering pending.
+elapsed hours. Additional views include an annual transfer Sankey, sensitivity tornado, sampled design table and rotatable roof with conceptual OBJ export. These are research diagrams. Site survey, mounting details and spatial irradiance remain outside the model.

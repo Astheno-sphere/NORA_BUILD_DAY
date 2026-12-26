@@ -220,6 +220,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         static = {
+            "/engineering_views.js": "engineering_views.js",
             "/workspaces": "workspaces.html",
             "/workspaces.js": "workspaces.js",
             **{f"/{name}_lab.js": f"{name}_lab.js"
