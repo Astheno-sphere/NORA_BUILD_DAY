@@ -285,10 +285,14 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/labs":
             import csv
+            from time import perf_counter
+            from .science.experiments import manifest, plain
+            started = perf_counter()
             from .engines.storm import storm
             from .solutions.fusen_install import simulate_installation
             demo = payload.get("demo")
             params = payload.get("params", {})
+            supplied = dict(params) if isinstance(params, dict) else {}
             try:
                 if not isinstance(params, dict):
                     raise ValueError("Expected named parameters")
@@ -322,7 +326,11 @@ class Handler(BaseHTTPRequestHandler):
                                     result["sizing"] = sizing(result["rows"], effective)
                     else:
                         raise ValueError("Unknown lab")
-                self._json(result)
+                result = plain(result)
+                meta = manifest(demo, supplied, result, perf_counter()-started)
+                meta["scope"] = "Legacy lab. Inputs are overrides only. See workflow provenance for sources."
+                meta["extended"] = payload.get("extended") is True
+                self._json({**result, "research_metadata": meta})
             except (TypeError, ValueError, KeyError) as exc:
                 self._error(400, str(exc))
             except Exception as exc:

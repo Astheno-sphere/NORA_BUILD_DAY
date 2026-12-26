@@ -64,7 +64,7 @@ function map(rows){
 const previous=new Map()
 function render(id,data){
  const {rows,run}=data
- let html=''
+ let html='<p class="note">Unvalidated research scenario · '+escapeText(data.research_metadata?.id)+' · '+escapeText(data.research_metadata?.scope)+'</p>'
  if(run){
  html+='<div class="note">'+escapeText(run.data_source)+' · '+escapeText(run.claim_scope)+' · '+escapeText(run.run_id)+'</div>'
  if(!run.all_passed){out.innerHTML=html+panel('Result withheld',escapeText(run.refused||'Workflow gate failed')+table(run.checks||[]));return}
