@@ -176,7 +176,21 @@ def _segments_from_nvdb(acc: pd.DataFrame, vol: pd.DataFrame | None, seed: int) 
     return agg[cols], meta
 
 
-def run(budget_mnok: float = 60.0, measure_effect: float = 0.30, seed: int = 5) -> Result:
+def _eb_shape(observed, expected) -> float:
+    """NB2 moments: Var(Y) = mu + mu²/k. Bound near-Poisson fits for finite reporting."""
+    excess = float(np.sum((observed - expected) ** 2 - expected))
+    mass = float(np.sum(expected ** 2))
+    if excess <= 0 or mass <= 0:
+        return 1e6
+    return min(1e6, mass / excess)
+
+
+def run(budget_mnok: float = 60.0, measure_effect: float = 0.30, seed: int = 5,
+        effect_spread: float = 0.10) -> Result:
+    if not np.isfinite(budget_mnok) or budget_mnok < 0:
+        raise ValueError("budget_mnok must be finite and nonnegative")
+    if not (0 <= measure_effect <= 1 and 0 <= effect_spread <= 1):
+        raise ValueError("measure_effect and effect_spread must be fractions in [0, 1]")
     acc, src_acc = live.nvdb_objects("trafikkulykke", NVDB_KOMMUNE, NVDB_LIMIT)
     vol, src_traffic = live.nvdb_objects("trafikkmengde", NVDB_KOMMUNE, NVDB_LIMIT)
     seg, meta = (None, {})
@@ -250,11 +264,16 @@ def run(budget_mnok: float = 60.0, measure_effect: float = 0.30, seed: int = 5) 
     expected = glm.predict(X) * exposure
 
     # Empirical Bayes: shrink the observed count toward the model (regression-to-the-mean fix).
-    k = 2.0
+    k = _eb_shape(seg["accidents_5y"].to_numpy(), expected)
+    seg["model_expected_5y"] = expected
     w = k / (k + expected)
     seg["eb_risk_5y"] = w * expected + (1 - w) * seg["accidents_5y"]
     seg["benefit"] = seg["eb_risk_5y"] * measure_effect
     cost = seg["measure_cost_mnok"].to_numpy()
+
+    seg["benefit_low"] = seg["eb_risk_5y"] * max(0, measure_effect - effect_spread)
+    seg["benefit_high"] = seg["eb_risk_5y"] * min(1, measure_effect + effect_spread)
+    seg["benefit_per_mnok"] = seg["benefit"] / cost
 
     pick = knapsack_select(seg["benefit"].to_numpy(), cost, budget_mnok)
     # Baseline: rank by raw accident count (what a black-spot list does), fill budget greedily.
@@ -265,9 +284,12 @@ def run(budget_mnok: float = 60.0, measure_effect: float = 0.30, seed: int = 5) 
             base[i] = True; spent += cost[i]
     seg["selected"] = pick; seg["selected_blackspot"] = base
     assumptions = [f"Each measure cuts risk by {measure_effect:.0%} (replace with crash modification factors per measure type)",
+                   f"Low/high use ±{effect_spread:.1%} absolute effectiveness clipped to [0,1] on the fixed portfolio. Scenario bounds only, not confidence intervals.",
+                   f"NB2 moment shape {k:.4g} estimated in-sample, capped at 1e6 for Poisson-like fits. No out-of-sample validation.",
                    "One measure per stretch; extend to a measure menu per stretch as a multiple-choice knapsack"]
     if real_note:
         assumptions.insert(0, real_note)
+        assumptions.append("NVDB cells are drawn from accident records. Zero-crash stretches outside the extract are absent. Interpret rankings within this sample only.")
     return Result(
         company="Statens vegvesen",
         problem="Turn a risk map into a budget-constrained portfolio of safety measures",
@@ -275,6 +297,11 @@ def run(budget_mnok: float = 60.0, measure_effect: float = 0.30, seed: int = 5) 
                   "ML: Poisson GLM on traffic, speed, curvature, tunnel, ice days + empirical Bayes shrinkage",
                   "Optimise: 0/1 knapsack MILP, max avoided accidents under the budget"],
         kpis={"budget_mnok": budget_mnok,
+              "avoided_accidents_5y_low": float(seg.loc[pick, "benefit_low"].sum()),
+              "avoided_accidents_5y_high": float(seg.loc[pick, "benefit_high"].sum()),
+              "gain_vs_blackspot_5y": float(seg.loc[pick, "benefit"].sum() - seg.loc[base, "benefit"].sum()),
+              "eb_shape": k,
+              "budget_remaining_mnok": float(budget_mnok - cost[pick].sum()),
               "avoided_accidents_5y_blackspot": float(seg.loc[base, "benefit"].sum()),
               "avoided_accidents_5y_optimised": float(seg.loc[pick, "benefit"].sum()),
               "segments_funded_blackspot": int(base.sum()), "segments_funded_optimised": int(pick.sum()),

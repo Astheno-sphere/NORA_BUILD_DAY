@@ -12,6 +12,9 @@ assume that a bonus changes behaviour; that needs a controlled pilot.
 
 from __future__ import annotations
 
+import heapq
+import warnings
+
 import numpy as np
 import pandas as pd
 
@@ -57,11 +60,50 @@ def _measure_table(sites: pd.DataFrame, waste: pd.DataFrame,
     return pd.DataFrame(rows)
 
 
+class _InstallationMetrics(dict):
+    """Keep indexed access for old notebooks without exporting a false field claim."""
+
+    def __missing__(self, key):
+        if key == "verified_saving_nok":
+            warnings.warn("Use modelled_saving_nok. No savings have been field verified.",
+                          DeprecationWarning, stacklevel=2)
+            return self["modelled_saving_nok"]
+        raise KeyError(key)
+
+
+def simulate_installation(panel_minutes, crews: int, hoist_cycle_min: float,
+                          panels_per_lift: int) -> pd.DataFrame:
+    """FIFO discrete events. Each crew requests its next lift after finishing a batch."""
+    for count in (crews, panels_per_lift):
+        if isinstance(count, bool) or not isinstance(count, (int, np.integer)) or count < 1:
+            raise ValueError("crews and panels_per_lift must be positive integers")
+    durations = np.asarray(panel_minutes, dtype=float)
+    if (durations.ndim != 1 or not durations.size or not np.isfinite(durations).all()
+            or (durations <= 0).any() or not np.isfinite(hoist_cycle_min) or hoist_cycle_min <= 0):
+        raise ValueError("positive finite panel and hoist durations required")
+    ready = [(0.0, crew) for crew in range(1, min(crews, len(durations)) + 1)]
+    hoist_free = 0.0
+    events = []
+    for i in range(0, len(durations), panels_per_lift):
+        batch = durations[i:i + panels_per_lift]
+        request, crew = heapq.heappop(ready)
+        start = max(request, hoist_free)
+        hoist_free = start + hoist_cycle_min
+        done = hoist_free + float(batch.sum())
+        events.append((crew, len(batch), request, start, hoist_free, done, start - request))
+        heapq.heappush(ready, (done, crew))
+    return pd.DataFrame(events, columns=["crew", "panels", "request_min", "lift_start_min",
+                                        "install_start_min", "finish_min", "queue_min"])
+
+
 def run(n_sites: int = 6, budget_nok: float = 25000.0, incentive_share: float = 0.20,
         rework_guardrail_pct: float = 3.5, labour_rate_nok_per_h: float = 650.0,
-        n_installers: int = 8, seed: int = 41) -> Result:
+        n_installers: int = 8, seed: int = 41, hoist_cycle_min: float = 2.0,
+        panels_per_lift: int = 2) -> Result:
     if not (0.0 <= incentive_share <= 1.0):
         raise ValueError("incentive_share must be between 0 and 1")
+    if not isinstance(n_installers, (int, np.integer)) or n_installers < 2:
+        raise ValueError("at least two installers required")
     if budget_nok < 0:
         raise ValueError("budget_nok must be non-negative")
 
@@ -80,7 +122,6 @@ def run(n_sites: int = 6, budget_nok: float = 25000.0, incentive_share: float = 
     chosen = measures[measures["selected"]]
 
     intervention_cost = float(chosen["cost_nok"].sum())
-    verified_saving = float(chosen["saving_nok"].sum())
     waste_share_sum = float(chosen["waste_kg_share"].sum())
     rework_share_sum = min(0.65, float(chosen["rework_share"].sum()))
     motion_reduction = min(0.60, float(chosen["motion_waste_reduction"].sum()))
@@ -91,10 +132,11 @@ def run(n_sites: int = 6, budget_nok: float = 25000.0, incentive_share: float = 
     waste_nok_after = baseline_waste_nok * (1.0 - waste_share_sum)
     rework_pct_after = baseline_rework_pct * (1.0 - rework_share_sum)
     rework_hours_saved = baseline_rework_h * rework_share_sum
+    modelled_saving = baseline_waste_nok - waste_nok_after + rework_hours_saved * labour_rate_nok_per_h
     ftr_after = min(99.5, baseline_ftr + ftr_gain)
     quality_gate_passed = bool(measures["selected"].any() and rework_pct_after <= rework_guardrail_pct)
-    worker_bonus = verified_saving * incentive_share if quality_gate_passed else 0.0
-    net_benefit = verified_saving - intervention_cost - worker_bonus
+    worker_bonus = modelled_saving * incentive_share if quality_gate_passed else 0.0
+    net_benefit = modelled_saving - intervention_cost - worker_bonus
 
     ratings = syn.install_motion_ratings(n_cycles=max(12, n_sites * 4), seed=seed + 2)
     rater_a = ratings[ratings["rater"] == "A"]
@@ -106,6 +148,15 @@ def run(n_sites: int = 6, budget_nok: float = 25000.0, incentive_share: float = 
     motion_after = motion_before["motion_waste_share"] * (1.0 - motion_reduction)
     dose_after = motion_before["handling_dose_per_panel"] * (1.0 - awkward_reduction)
     hand_travel_after = motion_before["hand_travel_m_per_panel"] * (1.0 - 0.10 * (motion_reduction / 0.39))
+
+    # Replay the same panel sequence in both arms. Reduce only the observed waste time.
+    cycles = rater_a.groupby("cycle_id")["duration_s"].sum() / 60.0
+    waste_codes = codebook().query("category == 'waste'")["code"]
+    wasted = (rater_a[rater_a["code"].isin(waste_codes)]
+              .groupby("cycle_id")["duration_s"].sum().reindex(cycles.index, fill_value=0) / 60.0)
+    crews = n_installers // 2
+    before = simulate_installation(cycles, crews, hoist_cycle_min, panels_per_lift)
+    after = simulate_installation(cycles - wasted * motion_reduction, crews, hoist_cycle_min, panels_per_lift)
 
     data_inputs = [
         data_input("sites", "Installation sites", "synthetic",
@@ -135,7 +186,15 @@ def run(n_sites: int = 6, budget_nok: float = 25000.0, incentive_share: float = 
             "Simulate: measure, weigh and double-code waste and movement; model a standard-work and debrief loop scenario",
             "Optimise: HiGHS knapsack picks measures under budget; team gain-share pays only when the quality guardrail holds",
         ],
-        kpis={
+        kpis=_InstallationMetrics({
+            "modelled_saving_nok": modelled_saving,
+            "field_verified": 0,
+            "simulated_panels": len(cycles),
+            "install_crews": crews,
+            "cycle_makespan_before_min": float(before["finish_min"].max()),
+            "cycle_makespan_after_min": float(after["finish_min"].max()),
+            "hoist_wait_before_min": float(before["queue_min"].sum()),
+            "hoist_wait_after_min": float(after["queue_min"].sum()),
             "waste_before_kg": baseline_waste_kg,
             "waste_after_kg": waste_kg_after,
             "waste_saved_pct": waste_share_sum * 100.0,
@@ -156,19 +215,20 @@ def run(n_sites: int = 6, budget_nok: float = 25000.0, incentive_share: float = 
             "sensor_travel_relative_mae_pct": sensor["relative_mae_pct"],
             "sensor_travel_corr": sensor["corr"],
             "intervention_cost_nok": intervention_cost,
-            "verified_saving_nok": verified_saving,
             "installer_bonus_nok": worker_bonus,
             "bonus_per_installer_nok": worker_bonus / n_installers if n_installers else 0.0,
             "net_benefit_nok": net_benefit,
             "motion_codes": float(len(codebook())),
-        },
+        }),
         data_source=input_label(data_inputs),
         data_inputs=data_inputs,
         assumptions=[
             "All site, waste, movement, cost and sensor inputs are seeded synthetic method data; no FUSen site records or video are used.",
             "Waste streams: packaging, rail offcut, cable offcut, module breakage, fastener/sealant and leftover stock, each with a cause code.",
             "Measure effect shares, costs and quality gains are scenario assumptions. A controlled pilot must estimate them.",
-            "Gain-share is a team payout from verified savings, paid only when portfolio rework is at or below the guardrail and at least one measure is active.",
+            "All savings and bonuses are hypothetical. No field verification or payout authorisation.",
+            f"Sample replay only: {crews} two-person crews, one shared hoist, {panels_per_lift} panels per lift, {hoist_cycle_min:g} min per lift. Wait totals are crew-minutes.",
+            "One coded cycle per panel. Selected measures reduce waste time only. Replay excludes weather and shift breaks and adds no monetary savings.",
             "Incentive effect on behaviour is not assumed; the pilot compares team gain-share with a quality gate against current practice.",
             "Movement taxonomy has 11 task-level codes. Motion waste share is a diagnostic, not a pay metric.",
             "Handling dose = sum(load kg x posture factor) per panel; posture factor is 1.0 neutral, 1.5 moderate, 2.5 awkward, 3.0 severe.",

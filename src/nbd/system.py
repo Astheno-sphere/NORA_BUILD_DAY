@@ -146,8 +146,8 @@ DEMO_META = {
 # confident answer carrying no information).
 SURFACES = {
     "fusen": {"param": "cap_kwh", "unit": "kWh", "values": [200.0, 400.0, 800.0],
-              "kpi": "saving_nok_per_year_est", "kpi_unit": "NOK/yr",
-              "label": "Battery size vs estimated annual saving"},
+              "kpi": "net_saving_nok_window", "kpi_unit": "NOK/window",
+              "label": "Battery size vs window saving after wear"},
     "fusen_install": {"param": "incentive_share", "unit": "share", "values": [0.0, 0.2, 0.4],
                      "kpi": "net_benefit_nok", "kpi_unit": "NOK",
                      "label": "Worker gain-share vs net benefit"},
@@ -231,6 +231,12 @@ def source_level(label: str) -> str:
 
 def _unit_for(key: str) -> str:
     k = key.lower()
+    if k.endswith("_min"):
+        return "min"
+    if k == "fleet_hours_optimised":
+        return "h"
+    if k == "equivalent_full_cycles":
+        return "cycles"
     if k.endswith("_per_asset_month"):
         return "events / asset-month"
     if k.endswith("_kg_per_kwp"):
