@@ -100,7 +100,7 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0") or 0)
         except ValueError:
             raise ValueError("invalid Content-Length")
-        if length < 0 or length > 1_000_000:
+        if length < 0 or length > (16_000_000 if urlparse(self.path).path == "/api/experiment" else 1_000_000):
             raise ValueError("request body too large")
         raw = self.rfile.read(length) if length else b"{}"
         try:
@@ -124,6 +124,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
 
+        if path == "/api/capabilities":
+            from .science.plugins import inventory
+            self._json(inventory())
+            return
         if path == "/api/system":
             self._json(system.snapshot())
             return
@@ -216,6 +220,10 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         static = {
+            "/workspaces": "workspaces.html",
+            "/workspaces.js": "workspaces.js",
+            **{f"/{name}_lab.js": f"{name}_lab.js"
+               for name in ("winter", "safety", "solar", "install")},
             "/labs": "labs.html",
             "/labs.js": "labs.js",
             "/finance.js": "finance.js",
@@ -246,6 +254,22 @@ class Handler(BaseHTTPRequestHandler):
             payload = self._read_json()
         except ValueError as exc:
             self._error(400, str(exc))
+            return
+
+        if path == "/api/experiment":
+            from .science.experiments import execute
+            from .science import canonical_json
+            try:
+                with RUN_LOCK:
+                    packet = execute(payload.get("model"), payload.get("params"), payload.get("parent"))
+                    encoded = canonical_json(packet).encode("utf-8")
+                self._send(200, encoded, "application/json; charset=utf-8")
+            except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
+                self._error(400, str(exc))
+            except ImportError:
+                self._error(503, "Optional workspace unavailable. Use the workflow in /labs.")
+            except Exception as exc:
+                self._error(500, type(exc).__name__ + " during experimental run")
             return
 
         if path == "/api/labs":

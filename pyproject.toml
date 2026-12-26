@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nbd"
 version = "0.1.0"
-description = "NORA Problem-Solving Day toolkit: data connectors, forecast + optimisation engines, and an MCP server for six Norwegian industry problems."
+description = "Industrial simulation and decision research for winter operations, road safety, solar storage and installation, with gated workflows and reproducible experiments."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -32,6 +32,10 @@ geo = ["geopandas>=0.14", "osmnx>=1.9"]
 grid = ["pandapower>=2.14"]
 mcp = ["mcp>=1.2"]
 pbf = ["osmium>=3.6"]
+research = ["simpy", "pyomo", "highspy", "pymc", "SALib", "optuna", "duckdb"]
+monitoring = ["mlflow", "opentelemetry-api"]
+bim = ["ifcopenshell", "rhino3dm"]
+spatialdb = ["psycopg[binary]"]
 dev = ["pytest>=8"]
 all = ["nbd[ml,energy,routing,mcp,dev,pbf]"]
 
