@@ -4,9 +4,22 @@ export function mount(root, execute) {
     <textarea rows="10" style="width:100%">{"hours":24,"trucks":4,"failure_truck":-1,"failure_hour":6,"dose":12}</textarea></details>
     <label><input type="checkbox" id="osm"> Local Molde graph · © OpenStreetMap contributors</label>
     <label><input type="checkbox" id="met"> MET Norway forecast</label>
-    <button>Compare policies</button> <output></output><section></section>`
+    <button>Compare policies</button>
+    <button id="failure">Replay with failure</button>
+    Truck <input id="truck" type="number" min="0" step="1" value="0" style="width:70px">
+    Hour <input id="failureHour" type="number" min="0" step="1" value="6" style="width:70px"> <output></output><section></section>`
   const q=s=>root.querySelector(s), box=q('section')
   let timer
+  q('#failure').onclick=()=>{
+    try{
+      const p=JSON.parse(q('textarea').value)
+      p.failure_truck=+q('#truck').value
+      p.failure_hour=+q('#failureHour').value
+      q('textarea').value=JSON.stringify(p,null,2)
+      q('#met').checked=q('#osm').checked=false
+      q('button').click()
+    }catch(e){q('output').textContent=e.message}
+  }
   q('button').onclick=async()=>{
     clearInterval(timer)
     q('output').textContent='Computing…'
@@ -70,6 +83,7 @@ export function mount(root, execute) {
         }).join('')}</svg>
         Blue ${f(lo)} → orange ${f(hi)} · selected edge ${edge} white · schematic vehicle interpolation
         ${forecast(history,h)}
+        ${d.config.failure_truck>=0?`<p>Failure minus uninterrupted · ${f(r.failure_delta.hours)} truck hours · ${f(r.failure_delta.missed)} missed · ${f(r.failure_delta.nok)} NOK · ${f(r.failure_delta.risk)} risk units</p>`:""}
         <h3>Dispatch · click a trip to inspect</h3>
         ${d.fleet.map((_,i)=>`Truck ${i}<div style="position:relative;height:25px;background:#dce6ed">${jobs.filter(j=>j.truck===i).map(j=>`<button data-edge="${j.edge}" title="Remaining ${f(j.hopper)} kg · ${f(j.brine)} L · reload ${j.reload} min" style="position:absolute;overflow:hidden;padding:0;left:${j.start/0.6}%;width:${(j.end-j.start)/0.6}%">${j.edge}</button>`).join('')}</div>`).join('')}
         <p>Edge ${edge} · request / applied in g/m² · forecast ± band in °C. Risk increases as friction falls below 0.5.</p>

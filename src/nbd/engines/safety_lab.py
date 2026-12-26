@@ -93,7 +93,12 @@ def run(params: dict) -> dict:
     prices = np.stack(costs, axis=1)
     means = benefits.mean(axis=0)
     m = len(names)
-    res = milp(-means.ravel(), integrality=1, bounds=Bounds(0, 1),
+    downside_weight = float(params.get("downside_weight", 0))
+    if not 0 <= downside_weight <= 1:
+        raise ValueError("Downside weight must be a fraction")
+    # Additive segment quantiles are a conservative ranking score, not portfolio VaR.
+    utility = (1-downside_weight)*means + downside_weight*np.quantile(benefits, .05, axis=0)
+    res = milp(-utility.ravel(), integrality=1, bounds=Bounds(0, 1),
                constraints=[LinearConstraint(prices.ravel(), ub=budget),
                             LinearConstraint(np.repeat(np.eye(len(rows)), m, axis=1), ub=1)],
                options={"time_limit": 3.0})
@@ -115,7 +120,7 @@ def run(params: dict) -> dict:
                              predictive=interval(future[:, i]), residual=float(residual[i]),
                              measure=names[j], funded=bool(chosen[i, j]), cost=float(prices[i, j]),
                              benefit=float(means[i, j]), per_mnok=float(means[i, j]/prices[i, j])))
-    return dict(evidence="Unverified inventory + modelled effects" if supplied else "Synthetic grid + assumed effects",
+    return dict(downside_weight=downside_weight, evidence="Unverified inventory + modelled effects" if supplied else "Synthetic grid + assumed effects",
                 inputs=rows, measures=priors, segments=segments, spend=spend, budget=budget,
                 weighted_benefit=interval(total), moran=moran, nb_shape=k,
                 mae={name: float(np.abs(actual - y).mean()) for name, y in

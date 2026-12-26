@@ -5,6 +5,7 @@ export function mount(root, execute) {
   root.innerHTML = `<h2>Vegvesen · Safety investment</h2>
     <form><label>Budget MNOK <input name="budget" type="number" min="0" value="60"></label>
     <label>Serious crash weight <input name="severity" type="number" min="1" value="4"></label>
+    <label>Downside weight <input name="downside" type="number" min="0" max="1" step=".05" value="0"></label><details><summary>Measures · name, beta shapes, cost factor</summary><textarea name="priors" rows="3">[["Barrier",3,9,1],["Markings",2,12,0.55]]</textarea></details>
     <label>Optional inventory JSON <input type="file" accept=".json"></label>
     <button>Compare portfolio</button></form>
     <select><option>Expected crashes</option><option>Risk interval width</option><option>Residual</option></select>
@@ -45,7 +46,7 @@ export function mount(root, execute) {
     e.preventDefault()
     const file = form.querySelector('[type=file]').files[0]
     try {
-      const p = {budget:+form.elements.budget.value, severity:+form.elements.severity.value}
+      const p = {measures:JSON.parse(form.elements.priors.value),downside_weight:+form.elements.downside.value,budget:+form.elements.budget.value, severity:+form.elements.severity.value}
       if (file) p.inventory = JSON.parse(await file.text())
       const next = await execute(p)
       prior = data?.segments.filter(r=>r.funded).map(r=>r.id)

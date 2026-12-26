@@ -92,16 +92,23 @@ def dose(policy, h, state, temp, wet, fc, p, sensitive):
         return target if temp <= 0 and wet else 0
     if policy == "forecast":
         return target if min(fc) < 0 and wet else 0
-    # Receding horizon with a single initial move and no follow-up doses.
-    def score(x):
-        loss = 0
-        for k, t in enumerate(fc):
-            cold = max(0, -t + (1.65*p["sigma"] if policy == "robust" else 0))
-            deficit = cold * (water + ice + snow + .4*wet) - .06*(salt+x)*.85**k
-            loss += max(0, deficit)
-        return x + p["risk_weight"] * loss
+    # Enumerate a three-step policy tree. Share the first action across forecast
+    # paths and allow recourse later. Only the first action is dispatched.
     limit = d*.25 if sensitive and policy == "environment" else d
-    return min([0, limit/2, limit], key=score)
+    choices = (0., limit/2, limit)
+    offsets = (-1.65*p["sigma"], 0., 1.65*p["sigma"]) if policy == "robust" else (0.,)
+    def path_cost(first, offset):
+        def step(k, inventory, action):
+            cold = max(0., -fc[k]-offset)
+            burden = cold*(water+ice+snow+.4*wet)
+            deficit = max(0., burden-.06*(inventory+action))
+            immediate = action + p["risk_weight"]*deficit
+            if k == len(fc)-1:
+                return immediate
+            retained = .85*(inventory+action)
+            return immediate + min(step(k+1, retained, a) for a in choices)
+        return step(0, salt, first)
+    return min(choices, key=lambda x: max(path_cost(x, z) for z in offsets))
 
 
 def surface(state, t, precip, wind, solar, traffic, added, plough):
@@ -159,7 +166,7 @@ def run(params):
     forecasts = [[weather[min(h+k, len(weather)-1)][0]+rng.gauss(0, p["sigma"])
                   for k in range(3)] for h in range(len(weather))]
 
-    def simulate(policy):
+    def simulate(policy, failure):
         states = [(p["residual"], 0., 0., 0.) for _ in edges]
         rows, jobs, violations = [], [], []
         work = [0.] * len(fleet)
@@ -178,7 +185,7 @@ def run(params):
                 options = []
                 if request or states[i][3] > .5:
                     for j, v in enumerate(fleet):
-                        if not v["available"] or (j == p["failure_truck"] and h >= p["failure_hour"]):
+                        if not v["available"] or (j == failure and h >= p["failure_hour"]):
                             continue
                         key = (i, bool(v["bridge"]), bool(v["tunnel"]))
                         if key not in cache:
@@ -237,10 +244,16 @@ def run(params):
         return dict(policy=policy, salt_kg=kg, risk=risk, hours=sum(work)/60, nok=cost,
                     sensitive_kg=sensitive_loss, fuel_l=fuel, missed=len(violations),
                     jobs=jobs, rows=rows, violations=violations)
-    runs = [simulate(policy) for policy in POLICIES]
+    runs = [simulate(policy, p["failure_truck"]) for policy in POLICIES]
+    if p["failure_truck"] >= p["trucks"]:
+        raise ValueError("Select an existing truck, indexed from zero")
+    for r in runs:
+        reference = simulate(r["policy"], -1) if p["failure_truck"] >= 0 else r
+        r["failure_delta"] = {k: r[k]-reference[k] for k in ("risk","hours","salt_kg","missed","nok")}
+        r["uninterrupted"] = {k: reference[k] for k in r["failure_delta"]}
     for r in runs:
         keys = ("risk", "nok", "salt_kg")
-        r["frontier"] = not any(all(s[k] <= r[k] for k in keys) and
+        r["frontier"] = r["missed"] == 0 and not any(s["missed"] == 0 and all(s[k] <= r[k] for k in keys) and
                                 any(s[k] < r[k] for k in keys) for s in runs)
     return dict(config=p, network=g, weather=weather, fleet=fleet, runs=runs,
                 audit=dict(seed=p["seed"], solver_status="greedy directed depot trips", gap=None,
