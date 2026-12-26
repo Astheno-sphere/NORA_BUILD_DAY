@@ -41,6 +41,7 @@ async function execute(params){
   $('#save').disabled=$('#report').disabled=false
   if(model==='solar')solarFlows(result)
   import("/engineering_views.js").then(({supplement})=>{if(ticket===generation)supplement($("#extra"),model,result)}).catch(()=>$("#extra").append("Additional diagrams unavailable. Use the experiment export."))
+  import('/optional_views.js').then(({optionalViews})=>{if(ticket===generation)optionalViews($('#extra'),model,result)}).catch(()=>{})
   return result
 }
 function solarFlows(r){

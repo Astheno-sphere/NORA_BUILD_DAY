@@ -506,6 +506,15 @@ def catalog() -> list[dict[str, Any]]:
         _tool("installation_queue", "Shared hoist", "L3", "Simulation",
               "Trace crew wait, lift and installation events.", "/labs#hoist"),
     ])
+    for model, title, desc in (
+        ("winter", "Winter control room", "Directed Molde sample, eight policies, forecast and failed truck replay"),
+        ("safety", "Road safety study", "Held-out risk comparison, severity and measure-specific allocations"),
+        ("solar", "Annual PV study", "Customer interval data, lifecycle and alternative designs"),
+        ("install", "Team flow study", "Paired roof layouts, crane scheduling and material balance"),
+    ):
+        tools.append(_tool("study_" + model, title, "L4", "Research", desc,
+                           "/workspaces#" + model, status="experimental",
+                           note="Unvalidated. Requires a separate research packet."))
     return tools
 
 
