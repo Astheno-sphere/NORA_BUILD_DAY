@@ -2,6 +2,21 @@
 
 # NORA Build Day
 
+**Industrial simulation and decision research · Phase 1 / untested**
+
+[Programme and claim ledger](docs/PROGRAMME.md) · [Manual Intervention Register](docs/MANUAL.md) · [Optional adapters](docs/OPTIONAL.md) · [Verification runbook](docs/RUNBOOK.md)
+
+Run `NBD_OFFLINE=1 nbd serve` in an installed checkout, then open [Industrial workspaces](http://127.0.0.1:3000/workspaces).
+
+|Study|Question|Model notes|
+|---|---|---|
+|[Statens vegvesen · Winter](http://127.0.0.1:3000/workspaces#winter)|How does losing a truck change legal service, material use and missed trips under matched weather?|[Directed routing and salt balance](docs/WINTER-LAB.md)|
+|[Statens vegvesen · Safety](http://127.0.0.1:3000/workspaces#safety)|Which treatments enter a constrained portfolio as budget or downside weight changes?|[Risk and uncertainty](docs/SAFETY-INSTALL.md)|
+|[FUSen · Solar](http://127.0.0.1:3000/workspaces#solar)|How do annual hourly energy flows, wear and replacement costs affect sampled designs?|[Customer CSV and assumptions](docs/SOLAR-LAB.md)|
+|[FUSen · Installation](http://127.0.0.1:3000/workspaces#install)|How do staging and sequencing affect team movement, crane queues and rework?|[Team simulation](docs/SAFETY-INSTALL.md)|
+
+The studies share private experiment exports, input snapshots, declared assumptions and independent arithmetic screens. Research results cannot authorise dispatch, investment or payroll. Save the original JSON privately for replay.
+
 **Engineering labs · unverified draft**  
 Explore winter treatment, road safety investment, solar storage and installation productivity. [Experiment guide, baseline scores and roadmap](docs/ENGINEERING-LABS.md) · [Open the labs after starting the local server](http://127.0.0.1:3000/labs)
 
