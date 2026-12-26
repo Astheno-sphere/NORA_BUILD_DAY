@@ -256,6 +256,15 @@ class Handler(BaseHTTPRequestHandler):
             self._error(400, str(exc))
             return
 
+        if path == "/api/winter-inputs":
+            from .connectors.molde_lab import snapshot
+            try:
+                self._json(snapshot(payload))
+            except (ValueError, OSError, KeyError) as exc:
+                self._error(400, str(exc))
+            except Exception as exc:
+                self._error(503, type(exc).__name__ + " while preparing sources")
+            return
         if path == "/api/experiment":
             from .science.experiments import execute
             from .science import canonical_json

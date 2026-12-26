@@ -2,6 +2,8 @@ export function mount(root, execute) {
   root.innerHTML = `<h2>Molde / Winter operations</h2>
     <details><summary>Inputs · JSON overrides and imports</summary>
     <textarea rows="10" style="width:100%">{"hours":24,"trucks":4,"failure_truck":-1,"failure_hour":6,"dose":12}</textarea></details>
+    <label><input type="checkbox" id="osm"> Local Molde graph · © OpenStreetMap contributors</label>
+    <label><input type="checkbox" id="met"> MET Norway forecast</label>
     <button>Compare policies</button> <output></output><section></section>`
   const q=s=>root.querySelector(s), box=q('section')
   let timer
@@ -10,8 +12,15 @@ export function mount(root, execute) {
     q('output').textContent='Computing…'
     try {
       const param=JSON.parse(q('textarea').value)
+      if(q('#osm').checked||q('#met').checked){
+        const res=await fetch('/api/winter-inputs',{method:'POST',headers:{'Content-Type':'application/json','X-NBD-Token':document.querySelector('#token').value},
+          body:JSON.stringify({hours:param.hours,osm:q('#osm').checked,met:q('#met').checked})})
+        const patch=await res.json()
+        if(!res.ok)throw Error(patch.error)
+        Object.assign(param,patch)
+      }
       const d=await execute(param)
-      q('output').textContent=d.evidence
+      q('output').textContent=[d.evidence,param.network?.attribution,param.network?.limits,param.weather_metadata?.source,param.weather_metadata?.assumptions].filter(Boolean).join(' · ')
       q('textarea').value=JSON.stringify({...d.config,...param},null,2)
       const {nodes,edges}=d.network, n=d.config.hours
       let r=d.runs[0], edge=0, tick=0
@@ -27,10 +36,24 @@ export function mount(root, execute) {
       <input type="range" min="0" max="${60*n-1}" value="0" style="width:42%">
       <select>${['friction','surface_c','salt_g_m2','runoff_kg','ice_pct','snow_mm','applied'].map(k=>'<option>'+k+'</option>').join('')}</select> <b></b></div>
       <article></article>`
+      function forecast(history,h){
+        const hi=Math.max(...history.map(a=>Math.max(a.surface_c,a.forecast_c+a.forecast_band)),0)
+        const lo=Math.min(...history.map(a=>Math.min(a.surface_c,a.forecast_c-a.forecast_band)),0)
+        const y=v=>112-95*(v-lo)/(hi-lo||1),x=i=>60+760*i/Math.max(1,history.length-1)
+        const points=fn=>history.map((a,i)=>x(i)+','+y(fn(a)))
+        const band=points(a=>a.forecast_c+a.forecast_band).concat(points(a=>a.forecast_c-a.forecast_band).reverse())
+        return `<h3>Selected edge · °C</h3>Surface in teal · next forecast in orange · assumed noise band
+          <svg viewBox="0 0 880 142" style="width:100%">
+          <polygon fill="#d0dfe9" points="${band.join(' ')}"/>
+          <path d="M60 ${y(0)}h760 M${x(h)} 10v105" stroke="#7d939d"/>
+          <polyline fill="none" stroke="#137d79" stroke-width="2" points="${points(a=>a.surface_c).join(' ')}"/>
+          <polyline fill="none" stroke="#d57634" stroke-width="2" points="${points(a=>a.forecast_c).join(' ')}"/>
+          <text x="0" y="20">${f(hi)}</text><text x="0" y="115">${f(lo)}</text><text x="60" y="136">0 h</text><text x="790" y="136">${history.length-1} h</text></svg>`
+      }
       function draw(){
         const h=Math.floor(tick/60), m=tick%60, key=q('select').value
         q('b').textContent=r.policy+' · '+h+':'+String(m).padStart(2,'0')
-        q('input').value=tick
+        q('input[type=range]').value=tick
         const rows=r.rows.filter(a=>a.hour===h), history=r.rows.filter(a=>a.edge===edge)
         const vals=rows.map(a=>a[key]), lo=Math.min(...vals), hi=Math.max(...vals)
         const jobs=r.jobs.filter(j=>j.hour===h)
@@ -46,6 +69,7 @@ export function mount(root, execute) {
           return `<circle cx="${x(u)*(1-z)+x(v)*z}" cy="${370-y(u)*(1-z)-y(v)*z}" r="8" fill="#ffba35"><title>Truck ${j.truck}</title></circle>`
         }).join('')}</svg>
         Blue ${f(lo)} → orange ${f(hi)} · selected edge ${edge} white · schematic vehicle interpolation
+        ${forecast(history,h)}
         <h3>Dispatch · click a trip to inspect</h3>
         ${d.fleet.map((_,i)=>`Truck ${i}<div style="position:relative;height:25px;background:#dce6ed">${jobs.filter(j=>j.truck===i).map(j=>`<button data-edge="${j.edge}" title="Remaining ${f(j.hopper)} kg · ${f(j.brine)} L · reload ${j.reload} min" style="position:absolute;overflow:hidden;padding:0;left:${j.start/0.6}%;width:${(j.end-j.start)/0.6}%">${j.edge}</button>`).join('')}</div>`).join('')}
         <p>Edge ${edge} · request / applied in g/m² · forecast ± band in °C. Risk increases as friction falls below 0.5.</p>
@@ -63,7 +87,7 @@ export function mount(root, execute) {
         }
         if(a.p!==undefined||a.edge!==undefined)draw()
       }
-      q('input').oninput=e=>{tick=+e.target.value;draw()}
+      q('input[type=range]').oninput=e=>{tick=+e.target.value;draw()}
       q('select').onchange=draw
       draw()
     }catch(e){q('output').textContent=e.message}

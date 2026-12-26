@@ -66,6 +66,11 @@ def execute(model, inputs, parent=None):
     output = plain(module.run(inputs))
     elapsed = perf_counter() - start
     record = manifest(model, snapshot, output, elapsed, parent)
+    from .research_checks import screens
+    record["arithmetic_checks"] = screens(model, output)
+    failed = [k for k, ok in record["arithmetic_checks"].items() if not ok]
+    if failed:
+        raise ValueError("Independent arithmetic screens failed: " + ", ".join(failed))
     return dict(record=record, result=output)
 
 
