@@ -1,6 +1,6 @@
 # FUSen: battery sizing and installation waste
 
-Date: 2026-12-16. Status: two method demos. Not FUSen company evidence.
+Research draft · See the [engineering labs](ENGINEERING-LABS.md) for dispatch, lifecycle, shared-hoist and installation experiments. No FUSen field evidence is claimed.
 
 Solenergi FUSen installs rooftop solar and batteries for commercial buildings.
 This page describes the two FUSen decision workflows in the engine:
@@ -25,7 +25,7 @@ Every run labels every input as live, cache or synthetic.
 | Method | HiGHS LP dispatch for arbitrage and peak shaving, with a size sweep | HiGHS knapsack for a measure portfolio, with a quality-gated team gain-share |
 | Headline outputs | Cost without and with battery, saving per year, peak before and after | Waste kg before and after, waste saved %, net benefit NOK, motion waste share, first-time-right %, installer bonus NOK |
 | Data status | PVGIS and spot prices live or cached; building load synthetic | Synthetic sites, waste streams, coded movement, sensor check and costs |
-| Sensitivity surface | `cap_kwh` vs annual saving | `incentive_share` vs net benefit |
+| Sensitivity surface | `cap_kwh` vs window saving after wear | `incentive_share` vs net benefit |
 | Pilot | 3 customer sites, 2 weeks of 15-min AMS data and a tariff sheet | 1 site, 2 crews, 2 to 4 weeks, 20 coded cycles per task, 10 worker interviews |
 | Code | `src/nbd/solutions/fusen.py` | `src/nbd/solutions/fusen_install.py` |
 | Tests | `tests/test_system.py` | `tests/test_fusen_install.py` |
@@ -42,7 +42,7 @@ Every run labels every input as live, cache or synthetic.
 | Motion metrics | Motion waste share, value-added share, awkward share, handling dose per panel, hand travel per panel | `fusen_install` | Diagnostic only, not a pay metric |
 | Reliability and sensor checks | Cohen kappa, ICC(2,1), sensor bias, MAE, RMSE, relative MAE and correlation | `fusen_install` | Synthetic values; targets are kappa 0.80 and ICC 0.90 |
 | Measure portfolio | Knapsack picks measures under budget: pre-cut kits, staging, standard work, debrief loop, quality checklist | `fusen_install` | Synthetic effect sizes and costs |
-| Worker gain-share with quality gate | Team bonus from verified savings, paid only when rework is at or below 3.5 % and a measure is active | `fusen_install` | Payout rule, not a causal claim |
+| Worker gain-share with quality gate | Hypothetical team bonus from modelled savings, paid only when rework is at or below 3.5 % and a measure is active | `fusen_install` | Payout rule, not a causal claim |
 | Research-grade pilot pack | Parameters, three measurement tiers, co-design, knowledge capture, ethics, mixed-effects analysis and bias controls | `fusen_install` | Protocol ready; needs real FUSen data |
 
 ## 3. Workflow descriptions

@@ -2,7 +2,10 @@
 
 # NORA Build Day
 
-**Engineering labs · draft** — Simulate winter treatment and road safety investments for Statens vegvesen, then explore battery dispatch and installation productivity for FUSen. [Goals, starting scores and evidence requirements](docs/ENGINEERING-LABS.md). Changes on this branch await verification.
+**Engineering labs · unverified draft**  
+Explore winter treatment, road safety investment, solar storage and installation productivity. [Experiment guide, baseline scores and roadmap](docs/ENGINEERING-LABS.md) · [Open the labs after starting the local server](http://127.0.0.1:3000/labs)
+
+The four workflow views share evidence gates. Storm, crew replay and finance are separate experiments. The battery surface now reports savings after wear for the modelled window. Retire downstream references to `saving_nok_per_year_est` and use `net_saving_nok_window` with explicit dates.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/arch-dark.svg"><img alt="Decision engine architecture" src="assets/arch-light.svg"></picture>
 
