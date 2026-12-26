@@ -216,6 +216,9 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         static = {
+            "/labs": "labs.html",
+            "/labs.js": "labs.js",
+            "/finance.js": "finance.js",
             "/": "index.html",
             "/index.html": "index.html",
             "/app.css": "app.css",
@@ -243,6 +246,43 @@ class Handler(BaseHTTPRequestHandler):
             payload = self._read_json()
         except ValueError as exc:
             self._error(400, str(exc))
+            return
+
+        if path == "/api/labs":
+            import csv
+            from .engines.storm import storm
+            from .solutions.fusen_install import simulate_installation
+            demo = payload.get("demo")
+            params = payload.get("params", {})
+            try:
+                if not isinstance(params, dict):
+                    raise ValueError("Expected named parameters")
+                with RUN_LOCK:
+                    if demo == "storm":
+                        result = storm(**params)
+                    elif demo == "hoist":
+                        count = params.pop("panels")
+                        minutes = params.pop("minutes")
+                        if type(count) is not int or not 1 <= count <= 500:
+                            raise ValueError("Use 1 to 500 panels")
+                        events = simulate_installation([minutes] * count, **params)
+                        result = {"rows": events.to_dict("records")}
+                    elif demo in ("fusen", "fusen_install", "vegvesen", "vegvesen_winter"):
+                        if {"osm_graph_path", "osm_manifest_path"} & params.keys():
+                            raise ValueError("Use the configured road graph")
+                        run = system.run_workflow(demo, params=params)
+                        result = {"run": run, "rows": []}
+                        if run["all_passed"] and "result_csv" in run["artifacts"]:
+                            path_csv = settings().out_dir / "system" / run["run_id"] / "result.csv"
+                            with path_csv.open(encoding="utf-8", newline="") as stream:
+                                result["rows"] = list(csv.DictReader(stream))
+                    else:
+                        raise ValueError("Unknown lab")
+                self._json(result)
+            except (TypeError, ValueError, KeyError) as exc:
+                self._error(400, str(exc))
+            except Exception as exc:
+                self._error(500, str(exc))
             return
 
         if path == "/api/run":

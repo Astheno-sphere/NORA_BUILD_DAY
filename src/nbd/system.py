@@ -492,6 +492,20 @@ def catalog() -> list[dict[str, Any]]:
               "This console: architecture, catalog, live probes and gated workflow runs over local HTTP.",
               "nbd serve", note="Browser"),
     ]
+    tools.extend([
+        _tool("winter_material", "Winter service and salt balance", "L3", "Simulation",
+              "Inspect modeled treatment mass, shift timing and hopper deficits.", "/labs#vegvesen_winter"),
+        _tool("winter_storm", "Storm replay", "L3", "Simulation",
+              "Compare three treatments over paired synthetic forecast draws.", "/labs#storm"),
+        _tool("safety_effect", "Intervention sensitivity", "L4", "Evaluation",
+              "Inspect fixed-portfolio benefit under low and high effect assumptions.", "/labs#vegvesen"),
+        _tool("battery_window", "Dispatch ledger", "L3", "Simulation",
+              "Trace hourly imports, price inputs, charge and wear.", "/labs#fusen"),
+        _tool("battery_finance", "Lifecycle economics", "L4", "Evaluation",
+              "Discount independent annual assumptions and replacement costs.", "/labs#finance"),
+        _tool("installation_queue", "Shared hoist", "L3", "Simulation",
+              "Trace crew wait, lift and installation events.", "/labs#hoist"),
+    ])
     return tools
 
 
