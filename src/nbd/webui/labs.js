@@ -104,6 +104,19 @@ function render(id,data){
  html+=panel('Interventions · NOK',table(rows.map(r=>({measure:r.label,selected:r.selected,cost:r.cost_nok,modelled_saving:r.saving_nok,before_bonus:r.saving_nok-r.cost_nok}))))
  }
  if(run){
+ if(data.simulation){
+ const s=data.simulation
+ html+=panel('Conditional avoided accidents · five years',table(s.rows)+'<p>Optimised higher in '+fmt(100*s.share_strictly_better)+'% of draws, tied in '+fmt(100*s.share_tied)+'%. Each treatment varies by the mean of one common and one segment-specific uniform shock within the configured spread. Both portfolios face identical shocks. Fitted risks are held fixed.</p>')
+ }
+ if(data.sizing?.length){
+ const cells=data.sizing,powers=[...new Set(cells.map(c=>c.kw))],caps=[...new Set(cells.map(c=>c.kwh))]
+ const net=cells.map(c=>c.net_nok),lo=Math.min(...net),hi=Math.max(...net)
+ const matrix='<div class="scroll"><table><tr><th>kWh / kW</th>'+powers.map(p=>'<th>'+fmt(p)+'</th>').join('')+'</tr>'+caps.map(cap=>'<tr><th>'+fmt(cap)+'</th>'+powers.map(p=>{
+ const c=cells.find(c=>c.kwh===cap&&c.kw===p)
+ return '<td style="background:rgba(25,175,143,'+(.06+.47*(c.net_nok-lo)/(hi-lo||1))+')" title="Peak '+fmt(c.peak_kw)+' kW · Wear '+fmt(c.wear_nok)+' NOK">'+fmt(c.net_nok)+'</td>'
+ }).join('')+'</tr>').join('')+'</table></div>'
+ html+=panel('Window savings after wear · NOK',matrix+'<small>Darker cells have higher window savings. Capital costs excluded. Hover for peak and wear.</small>')
+ }
  if(run.surface)html+=panel(run.surface.label,table(run.surface.rows))
  html+='<details><summary>All metrics and sources</summary>'+table(run.kpis)+'</details>'
  }
@@ -126,7 +139,7 @@ function openLab(){
  form.innerHTML=Object.entries(defaults).map(([key,v])=>{
  const range=bounds[key],type=typeof v==='boolean'?'checkbox':key==='start'?'date':'number'
  return '<label>'+title(key)+' <input name="'+key+'" type="'+type+'" '+(type==='checkbox'?(v?'checked':''):'required value="'+v+'"')+(type==='number'?(range?' step="1" min="'+range[0]+'" max="'+range[1]+'"':' step="any" min="0"'):'')+'></label>'
- }).join('')+'<button>Run experiment</button>'
+ }).join('')+(['fusen','vegvesen'].includes(id)?'<label><input type="checkbox" name="extended"> '+(id==='fusen'?'Solve capacity × power grid':'Draw 2,000 paired effects')+'</label>':'')+'<button>Run experiment</button>'
  form.oninput=()=>{$('#status').textContent='Inputs changed. Run to update results.';out.innerHTML='';version++;form.querySelector('button').disabled=false}
  form.onsubmit=async e=>{
  e.preventDefault()
@@ -134,7 +147,7 @@ function openLab(){
  for(const key of Object.keys(defaults)){const input=form.elements.namedItem(key);params[key]=input.type==='checkbox'?input.checked:input.type==='date'?input.value:input.valueAsNumber}
  button.disabled=true;out.innerHTML='';$('#status').textContent='Computing '+heading+'…'
  try{
- const response=await fetch('/api/labs',{method:'POST',headers:{'Content-Type':'application/json','X-NBD-Token':$('#token').value},body:JSON.stringify({demo:id,params})})
+ const response=await fetch('/api/labs',{method:'POST',headers:{'Content-Type':'application/json','X-NBD-Token':$('#token').value},body:JSON.stringify({demo:id,params,extended:!!form.elements.namedItem("extended")?.checked})})
  const data=await response.json()
  if(ticket!==version)return
  if(!response.ok)throw Error(data.error||response.statusText)

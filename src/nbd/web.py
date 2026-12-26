@@ -276,6 +276,15 @@ class Handler(BaseHTTPRequestHandler):
                             path_csv = settings().out_dir / "system" / run["run_id"] / "result.csv"
                             with path_csv.open(encoding="utf-8", newline="") as stream:
                                 result["rows"] = list(csv.DictReader(stream))
+                            if payload.get("extended") is True:
+                                from .engines.scenarios import portfolio, sizing
+                                effective = run["parameters"]
+                                if demo == "vegvesen":
+                                    result["simulation"] = portfolio(
+                                        result["rows"], effective["measure_effect"],
+                                        effective["effect_spread"], effective["seed"])
+                                elif demo == "fusen":
+                                    result["sizing"] = sizing(result["rows"], effective)
                     else:
                         raise ValueError("Unknown lab")
                 self._json(result)
