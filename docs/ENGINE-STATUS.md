@@ -1,4 +1,6 @@
-# Engine status · 26 December 2026
+# Historical audit before integration · 26 December 2026
+
+This snapshot predates the correction to the FUSen decision ledger and test fixtures. See the [programme](PROGRAMME.md) and latest CI for subsequent work.
 
 **Engine runs. Data still has holes. No robot gets the keys.**
 

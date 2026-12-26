@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from ..connectors import live
+from ..engines.winter import salt_budget, route_timeline
 from ..core import Result
 from ..engines.routing import distance_matrix, route_length, solve_cvrp
 from ..osm.graph import RoadGraph, interpolate_polyline
@@ -219,12 +220,16 @@ def _clearance_hours(routes, seg: pd.DataFrame, D: np.ndarray, speed_kmh: float)
 def run(n_segments: int = 45, n_trucks: int = 5, shift_km: float = 260.0, speed_kmh: float = 35.0,
         seed: int = 21, fast: bool = False, use_osm: bool = False,
         osm_graph_path: str = "out/osm/molde/graph.parquet",
-        osm_manifest_path: str = "out/osm/molde/manifest.json") -> Result:
+        osm_manifest_path: str = "out/osm/molde/manifest.json",
+        dose_g_m2: float = 10.0, residual_g_m2: float = 0.0, loss_fraction: float = 0.2,
+        width_m: float = 3.5, hopper_kg: float = 5000.0) -> Result:
     if (not isinstance(n_segments, Integral) or isinstance(n_segments, (bool, np.bool_)) or n_segments <= 0
             or not isinstance(n_trucks, Integral) or isinstance(n_trucks, (bool, np.bool_)) or n_trucks <= 0):
         raise ValueError("positive integer n_segments and n_trucks required")
     if not np.isfinite([shift_km, speed_kmh]).all() or shift_km <= 0 or speed_kmh <= 0:
         raise ValueError("positive finite shift_km and speed_kmh required")
+    if not np.isfinite(hopper_kg) or hopper_kg <= 0:
+        raise ValueError("hopper_kg must be finite and positive")
     # fast=True shortens solver limits for sensitivity previews; the demo default is unchanged.
     main_limit_s, sub_limit_s = (1, 1) if fast else (8, 5)
     osm_manifest: dict = {}
@@ -284,6 +289,9 @@ def run(n_segments: int = 45, n_trucks: int = 5, shift_km: float = 260.0, speed_
     Ds = D + service[None, :]
     if len(seg) != n_segments or not np.isfinite(Ds).all() or (Ds < 0).any():
         raise ValueError("invalid segment geometry or service model")
+    masses = salt_budget(service[1:], width_m, dose_g_m2, residual_g_m2, loss_fraction)
+    for name, values in masses.items():
+        seg[name] = values
     work = service  # km of ploughing per node, used as 'demand' against the shift length
     routes, info = solve_cvrp(Ds, work, capacity=shift_km, n_vehicles=n_trucks, max_route=shift_km, time_limit_s=main_limit_s)
     base = _sector_baseline(seg, Ds, n_trucks)
@@ -328,6 +336,7 @@ def run(n_segments: int = 45, n_trucks: int = 5, shift_km: float = 260.0, speed_
         "shift_violations_optimised": float(optimized.shift_violations),
         "shift_violations_priority_plan": float(priority.shift_violations),
     }
+    kpis.update({name: float(values.sum()) for name, values in masses.items()})
     # Distance of a full-coverage but over-shift sector baseline is descriptive
     # only. No savings or clearance claim when comparison is not equivalent.
     if baseline.complete and all(np.isfinite(baseline.lengths)):
@@ -349,6 +358,11 @@ def run(n_segments: int = 45, n_trucks: int = 5, shift_km: float = 260.0, speed_
             kpis["hours_to_clear_A_roads_priority_plan"] = _clearance_hours(prio, seg, Ds, speed_kmh)
 
     assumptions = [geo_note,
+                   f"Full-network salt scenario, independent of dispatch: {width_m:g} m per pass, "
+                   f"{dose_g_m2:g} g/m² added to {residual_g_m2:g} g/m² residual, "
+                   f"{loss_fraction:.1%} combined loss over one event. No calibrated weather or friction model.",
+                   f"Routing checks distance only. Separate payload check assumes {hopper_kg:g} kg per truck, "
+                   "no reloads. Timelines use one speed and exclude reload delays.",
                    "Straight-line km x 1.3 detour; a real run needs a verified road graph",
                    f"{n_trucks} trucks, {shift_km} km shift, {speed_kmh} km/h ploughing",
                    "Modelled travel and service distance only; not a measured saving or road clearance guarantee",
@@ -369,6 +383,13 @@ def run(n_segments: int = 45, n_trucks: int = 5, shift_km: float = 260.0, speed_
     seg["truck_baseline"] = -1
     # Do not export an infeasible candidate assignment as an executable plan.
     if optimized.feasible:
+        timeline, fleet = route_timeline(routes, D, service, masses["salt_applied_kg"], speed_kmh, hopper_kg)
+        for name, values in timeline.items():
+            seg[name] = values
+        kpis.update(fleet)
+        if fleet["trucks_over_capacity"]:
+            assumptions.append("ABSTAIN from single-load salting: hopper capacity exceeded. "
+                               "The distance plan and timing are illustrative only.")
         for k, r in enumerate(routes):
             seg.loc[[j - 1 for j in r], "truck_optimised"] = k
     if baseline.feasible:
@@ -376,7 +397,7 @@ def run(n_segments: int = 45, n_trucks: int = 5, shift_km: float = 260.0, speed_
             seg.loc[[j - 1 for j in r], "truck_baseline"] = k
     return Result(
         company="Statens vegvesen (winter)",
-        problem="Compare modelled winter fleet routes with full assignment and shift checks",
+        problem="Compare winter routes, service times, salt mass balance and single-load payload limits",
         approach=["Baseline: fixed districts by compass sector, nearest-neighbour inside each",
                   "Predict (next): snowfall and road-surface temperature per stretch from met.no + road weather stations",
                   f"Optimise: capacitated VRP ({info.get('solver', 'unknown')}) with shift length, segment service km and depot"],

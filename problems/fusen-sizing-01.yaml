@@ -2,12 +2,12 @@ id: fusen-sizing-01
 company: fusen
 description: "Size and dispatch a battery next to rooftop PV. Compare PV only with a battery case and sweep battery size."
 capabilities: [battery sizing, peak shaving, energy arbitrage, PV and spot price data, sensitivity surface]
-decision: "Battery size vs NPV for a solar roof"
+decision: "Battery size vs window savings for a solar roof"
 decider: "prosjektleder"
 baseline: {name: current practice, source: ask, status: assumption}
 options: [pv_only, small_battery, medium_battery, large_battery]
 scenarios: {axes: [weather_year, demand_class], n: 60, seed: 42}
-kpis: [cost_without_battery_nok, cost_with_battery_nok, saving_nok_per_year_est, peak_before_kw, peak_after_kw]
+kpis: [cost_without_battery_nok, cost_with_battery_nok, net_saving_nok_window, peak_before_kw, peak_after_kw]
 constraints: [offline_at_table, under_60s, gates_G0_G6_pass]
 data: {entities: [pv_hourly, prices_hourly, load_hourly], series: [pv_kw, load_kw, price], tree: "company/problem/{entities,series,scenarios,runs,evidence}"}
 reality: mixed

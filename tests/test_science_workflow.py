@@ -83,7 +83,7 @@ def test_surface_uses_actual_non_swept_parameters(monkeypatch):
     seen = []
     def stub(**params):
         seen.append(params)
-        return SimpleNamespace(kpis={"saving_nok_per_year_est": params["cap_kwh"]})
+        return SimpleNamespace(kpis={"net_saving_nok_window": params["cap_kwh"]})
     monkeypatch.setitem(system.SOLUTIONS, "fusen", stub)
     system._build_surface("fusen", {"days": 4, "kwp": 99})
     assert all(p["days"] == 4 and p["kwp"] == 99 for p in seen)

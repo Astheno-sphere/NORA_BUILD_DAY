@@ -11,7 +11,25 @@ Suppose a road maintenance team has five trucks and a limit on shift distance. A
 The same approach applies to battery dispatch, grid congestion, maintenance alarms and voyage planning. Each workflow defines a decision, compares alternatives and records where its inputs came from.
 
 > **Research status**  
-> The instructions below describe `main`. Public data can be mixed with synthetic inputs. A successful run establishes that the configured software checks passed. It does not establish realised savings, safe road conditions or company approval. [Draft PR #53](https://github.com/Astheno-sphere/NORA_BUILD_DAY/pull/53) adds separate research workspaces and changes the FUSen metrics. It is outside the default checkout.
+> The instructions below describe `main`. Public data can be mixed with synthetic inputs. A successful run establishes that the configured software checks passed. It does not establish realised savings, safe road conditions or company approval. The [industrial studies](docs/PROGRAMME.md) use a separate research pipeline and cannot authorise operational decisions.
+
+## Industrial workspaces
+
+
+
+[Programme and claim ledger](docs/PROGRAMME.md) · [Manual Intervention Register](docs/MANUAL.md) · [Optional adapters](docs/OPTIONAL.md) · [Verification runbook](docs/RUNBOOK.md)
+
+Run `NBD_OFFLINE=1 nbd serve` in an installed checkout, then open [Industrial workspaces](http://127.0.0.1:3000/workspaces).
+
+|Study|Question|Model notes|
+|---|---|---|
+|[Statens vegvesen · Winter](http://127.0.0.1:3000/workspaces#winter)|How does losing a truck change legal service, material use and missed trips under matched weather?|[Directed routing and salt balance](docs/WINTER-LAB.md)|
+|[Statens vegvesen · Safety](http://127.0.0.1:3000/workspaces#safety)|Which treatments enter a constrained portfolio as budget or downside weight changes?|[Risk and uncertainty](docs/SAFETY-INSTALL.md)|
+|[FUSen · Solar](http://127.0.0.1:3000/workspaces#solar)|How do annual hourly energy flows, wear and replacement costs affect sampled designs?|[Customer CSV and assumptions](docs/SOLAR-LAB.md)|
+|[FUSen · Installation](http://127.0.0.1:3000/workspaces#install)|How do staging and sequencing affect team movement, crane queues and rework?|[Team simulation](docs/SAFETY-INSTALL.md)|
+
+
+Save the private run JSON before leaving a study. It includes supplied inputs. Use the [replay instructions](docs/RUNBOOK.md) on the same revision. The studies supplement the ten standard workflows below.
 
 ## Quick start
 
@@ -66,8 +84,8 @@ Run `nbd workflow NAME` using an identifier below. Each identifier links to its 
 |---|---|---|---|
 |Statens vegvesen|[vegvesen_winter](src/nbd/solutions/vegvesen_winter.py)|Compare sector, distance and priority routes under shift limits.|Service distance and clearance time are estimates. There is no measured friction or treatment outcome.|
 |Statens vegvesen|[vegvesen](src/nbd/solutions/vegvesen.py)|Choose a road safety portfolio within a budget.|The Molde accident extract is capped. Some traffic, road attributes and intervention costs are synthetic.|
-|FUSen|[fusen](src/nbd/solutions/fusen.py)|Compare PV-only operation with battery dispatch and peak shaving.|The default pairs June 2023 PV with June 2026 prices and synthetic demand. The short-window annual estimate is unsuitable for investment decisions.|
-|FUSen|[fusen_install](src/nbd/solutions/fusen_install.py)|Select waste and rework measures and explore a team incentive.|Sites and movement observations are synthetic. The legacy metric `verified_saving_nok` represents a model estimate.|
+|FUSen|[fusen](src/nbd/solutions/fusen.py)|Compare PV-only operation with battery dispatch and peak shaving.|Matched hourly window with synthetic load. Net savings cover that window only. The separate annual study can take meter CSV.|
+|FUSen|[fusen_install](src/nbd/solutions/fusen_install.py)|Select waste and rework measures and explore a team incentive.|Sites and movement observations are synthetic. Savings are modelled and require field validation.|
 |Glitre Nett|[glitre](src/nbd/solutions/glitre.py)|Forecast congestion and dispatch flexibility.|The feeder demand profile is synthetic.|
 |Glitre Nett|[glitre_choices](src/nbd/solutions/glitre_choices.py)|Compare reinforcement, storage, contracted flexibility and waiting.|Load and cost scenarios need utility data.|
 |Statsbygg|[statsbygg](src/nbd/solutions/statsbygg.py)|Prioritise building retrofits under a budget.|The property portfolio and retrofit assumptions are synthetic.|

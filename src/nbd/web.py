@@ -100,7 +100,7 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0") or 0)
         except ValueError:
             raise ValueError("invalid Content-Length")
-        if length < 0 or length > 1_000_000:
+        if length < 0 or length > (16_000_000 if urlparse(self.path).path == "/api/experiment" else 1_000_000):
             raise ValueError("request body too large")
         raw = self.rfile.read(length) if length else b"{}"
         try:
@@ -124,6 +124,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
 
+        if path == "/api/capabilities":
+            from .science.plugins import inventory
+            self._json(inventory())
+            return
         if path == "/api/system":
             self._json(system.snapshot())
             return
@@ -216,6 +220,15 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         static = {
+            "/optional_views.js": "optional_views.js",
+            "/engineering_views.js": "engineering_views.js",
+            "/workspaces": "workspaces.html",
+            "/workspaces.js": "workspaces.js",
+            **{f"/{name}_lab.js": f"{name}_lab.js"
+               for name in ("winter", "safety", "solar", "install")},
+            "/labs": "labs.html",
+            "/labs.js": "labs.js",
+            "/finance.js": "finance.js",
             "/": "index.html",
             "/index.html": "index.html",
             "/app.css": "app.css",
@@ -243,6 +256,85 @@ class Handler(BaseHTTPRequestHandler):
             payload = self._read_json()
         except ValueError as exc:
             self._error(400, str(exc))
+            return
+
+        if path == "/api/winter-inputs":
+            from .connectors.molde_lab import snapshot
+            try:
+                self._json(snapshot(payload))
+            except (ValueError, OSError, KeyError) as exc:
+                self._error(400, str(exc))
+            except Exception as exc:
+                self._error(503, type(exc).__name__ + " while preparing sources")
+            return
+        if path == "/api/experiment":
+            from .science.experiments import execute
+            from .science import canonical_json
+            try:
+                with RUN_LOCK:
+                    packet = execute(payload.get("model"), payload.get("params"), payload.get("parent"))
+                    encoded = canonical_json(packet).encode("utf-8")
+                self._send(200, encoded, "application/json; charset=utf-8")
+            except (ValueError, TypeError, KeyError, ArithmeticError) as exc:
+                self._error(400, str(exc))
+            except ImportError:
+                self._error(503, "Optional workspace unavailable. Use the workflow in /labs.")
+            except Exception as exc:
+                self._error(500, type(exc).__name__ + " during experimental run")
+            return
+
+        if path == "/api/labs":
+            import csv
+            from time import perf_counter
+            from .science.experiments import manifest, plain
+            started = perf_counter()
+            from .engines.storm import storm
+            from .solutions.fusen_install import simulate_installation
+            demo = payload.get("demo")
+            params = payload.get("params", {})
+            supplied = dict(params) if isinstance(params, dict) else {}
+            try:
+                if not isinstance(params, dict):
+                    raise ValueError("Expected named parameters")
+                with RUN_LOCK:
+                    if demo == "storm":
+                        result = storm(**params)
+                    elif demo == "hoist":
+                        count = params.pop("panels")
+                        minutes = params.pop("minutes")
+                        if type(count) is not int or not 1 <= count <= 500:
+                            raise ValueError("Use 1 to 500 panels")
+                        events = simulate_installation([minutes] * count, **params)
+                        result = {"rows": events.to_dict("records")}
+                    elif demo in ("fusen", "fusen_install", "vegvesen", "vegvesen_winter"):
+                        if {"osm_graph_path", "osm_manifest_path"} & params.keys():
+                            raise ValueError("Use the configured road graph")
+                        run = system.run_workflow(demo, params=params)
+                        result = {"run": run, "rows": []}
+                        if run["all_passed"] and "result_csv" in run["artifacts"]:
+                            path_csv = settings().out_dir / "system" / run["run_id"] / "result.csv"
+                            with path_csv.open(encoding="utf-8", newline="") as stream:
+                                result["rows"] = list(csv.DictReader(stream))
+                            if payload.get("extended") is True:
+                                from .engines.scenarios import portfolio, sizing
+                                effective = run["parameters"]
+                                if demo == "vegvesen":
+                                    result["simulation"] = portfolio(
+                                        result["rows"], effective["measure_effect"],
+                                        effective["effect_spread"], effective["seed"])
+                                elif demo == "fusen":
+                                    result["sizing"] = sizing(result["rows"], effective)
+                    else:
+                        raise ValueError("Unknown lab")
+                result = plain(result)
+                meta = manifest(demo, supplied, result, perf_counter()-started)
+                meta["scope"] = "Legacy lab. Inputs are overrides only. See workflow provenance for sources."
+                meta["extended"] = payload.get("extended") is True
+                self._json({**result, "research_metadata": meta})
+            except (TypeError, ValueError, KeyError) as exc:
+                self._error(400, str(exc))
+            except Exception as exc:
+                self._error(500, str(exc))
             return
 
         if path == "/api/run":

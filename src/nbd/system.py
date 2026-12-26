@@ -146,8 +146,8 @@ DEMO_META = {
 # confident answer carrying no information).
 SURFACES = {
     "fusen": {"param": "cap_kwh", "unit": "kWh", "values": [200.0, 400.0, 800.0],
-              "kpi": "saving_nok_per_year_est", "kpi_unit": "NOK/yr",
-              "label": "Battery size vs estimated annual saving"},
+              "kpi": "net_saving_nok_window", "kpi_unit": "NOK/window",
+              "label": "Battery size vs window saving after wear"},
     "fusen_install": {"param": "incentive_share", "unit": "share", "values": [0.0, 0.2, 0.4],
                      "kpi": "net_benefit_nok", "kpi_unit": "NOK",
                      "label": "Worker gain-share vs net benefit"},
@@ -231,6 +231,12 @@ def source_level(label: str) -> str:
 
 def _unit_for(key: str) -> str:
     k = key.lower()
+    if k.endswith("_min"):
+        return "min"
+    if k == "fleet_hours_optimised":
+        return "h"
+    if k == "equivalent_full_cycles":
+        return "cycles"
     if k.endswith("_per_asset_month"):
         return "events / asset-month"
     if k.endswith("_kg_per_kwp"):
@@ -486,6 +492,29 @@ def catalog() -> list[dict[str, Any]]:
               "This console: architecture, catalog, live probes and gated workflow runs over local HTTP.",
               "nbd serve", note="Browser"),
     ]
+    tools.extend([
+        _tool("winter_material", "Winter service and salt balance", "L3", "Simulation",
+              "Inspect modeled treatment mass, shift timing and hopper deficits.", "/labs#vegvesen_winter"),
+        _tool("winter_storm", "Storm replay", "L3", "Simulation",
+              "Compare three treatments over paired synthetic forecast draws.", "/labs#storm"),
+        _tool("safety_effect", "Intervention sensitivity", "L4", "Evaluation",
+              "Inspect fixed-portfolio benefit under low and high effect assumptions.", "/labs#vegvesen"),
+        _tool("battery_window", "Dispatch ledger", "L3", "Simulation",
+              "Trace hourly imports, price inputs, charge and wear.", "/labs#fusen"),
+        _tool("battery_finance", "Lifecycle economics", "L4", "Evaluation",
+              "Discount independent annual assumptions and replacement costs.", "/labs#finance"),
+        _tool("installation_queue", "Shared hoist", "L3", "Simulation",
+              "Trace crew wait, lift and installation events.", "/labs#hoist"),
+    ])
+    for model, title, desc in (
+        ("winter", "Winter control room", "Directed Molde sample, eight policies, forecast and failed truck replay"),
+        ("safety", "Road safety study", "Held-out risk comparison, severity and measure-specific allocations"),
+        ("solar", "Annual PV study", "Customer interval data, lifecycle and alternative designs"),
+        ("install", "Team flow study", "Paired roof layouts, crane scheduling and material balance"),
+    ):
+        tools.append(_tool("study_" + model, title, "L4", "Research", desc,
+                           "/workspaces#" + model, status="experimental",
+                           note="Unvalidated. Requires a separate research packet."))
     return tools
 
 

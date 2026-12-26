@@ -29,7 +29,8 @@ _LOCK = threading.Lock()
 
 # Default primary KPI for a new decision. Callers can pass kpi= to override.
 PRIMARY_KPI: dict[str, str] = {
-    "fusen": "saving_nok_per_year_est",
+    "fusen": "net_saving_nok_window",
+    "fusen_install": "net_benefit_nok",
     "glitre": "energy_over_limit_after_kwh",
     "glitre_choices": "best_minus_runner_up_mnok",
     "vegvesen": "avoided_accidents_5y_optimised",

@@ -23,9 +23,9 @@ def test_record_decision_and_plan_regret(tmp_path, monkeypatch):
     assert d["status"] == "open"
     assert d["run_id"] == run["run_id"]
     assert d["owner"] == "Kari" and d["review_date"] == "2027-03-01"
-    assert d["expected_kpi"] == "saving_nok_per_year_est"
+    assert d["expected_kpi"] == "net_saving_nok_window"
     assert d["expected_value"] == pytest.approx(
-        next(k["value"] for k in run["kpis"] if k["key"] == "saving_nok_per_year_est"))
+        next(k["value"] for k in run["kpis"] if k["key"] == "net_saving_nok_window"))
     assert decisions.get_decision(d["decision_id"])["choice"] == "Install 400 kWh battery"
     assert len(decisions.list_decisions("open")) == 1
 
