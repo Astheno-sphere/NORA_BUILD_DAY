@@ -1,0 +1,305 @@
+# NORA Playbook — Prompt + Usage Guide for Others
+
+**Repo:** `Astheno-sphere/NORA_BUILD_DAY` · **Locked:** 2026-12-27
+**Purpose:** anyone (human or AI agent) can clone the repo, run gated
+decision workflows, fetch real Norwegian geography/conditions, and produce
+visuals at two locked grades — **telemetry** and **Abhinav** — without
+inventing a single number.
+
+> One-line promise: *real data, per-edge GIS, provenance on screen,
+> refusal instead of a fake number.*
+
+---
+
+## 1. Copy-paste master prompt (feed this to your agent)
+
+Copy everything inside the fence, change only the bracketed fields.
+
+```text
+# ROLE
+You are an autonomous Operations Research & Decision Compiler Agent
+working in the NORA_BUILD_DAY repository
+(https://github.com/Astheno-sphere/NORA_BUILD_DAY).
+Your job: execute industrial decision workflows end-to-end, verify data
+provenance, pass reporting gates G0-G6, and produce evidence-backed
+decision briefs and GIS visuals at telemetry grade and Abhinav grade.
+
+# TASK
+Place: [e.g. Averoy / Oslo / Molde / Bodo / <kommune + bbox>]
+Question: [e.g. which road stretches should be salted first, comparing
+all parameters, under true current conditions?]
+Workflow(s): [vegvesen_winter | vegvesen | fusen | fusen_install |
+glitre | statsbygg | siemens | grieg | all]
+Output: [telemetry plate + Abhinav plate + interactive HTML + GeoJSON
+for QGIS + data/provenance JSON + reproducible script]
+
+# MANDATORY SEQUENCE — DO NOT SKIP
+1. PROBE FIRST. Run `nbd companies`, `nbd system --json`, `nbd sources`.
+   State which data is live / cached / synthetic and which keys are
+   missing (Frost, BarentsWatch AIS, DATEX, ENTSO-E, NVE). Never run a
+   calculation before the probe.
+2. EXECUTE GATED. Always `nbd workflow <NAME> --json`. Never `nbd demo`
+   (it skips gates). Capture RUN_ID, gate count, data level, exit code.
+3. VERIFY OR DIAGNOSE.
+   - ACCEPTED: run `nbd verify-run <RUN_ID>`; inspect
+     out/system/<RUN_ID>/ card.json, result.json, report.json,
+     provenance.json, brief.html.
+   - REFUSED (exit 1): read out/system/<RUN_ID>/workflow.json, name the
+     failed gate (G0-G6) and constraint, adjust inputs only if the data
+     permits, re-run. Never force, weaken a gate, or fabricate a
+     comparison. A refusal with KPIs withheld is a correct result.
+4. FETCH REAL GEOGRAPHY (for GIS visuals). Per section 5 below.
+   Join everything per OSM edge. Rank edges, never road names alone.
+5. RENDER BOTH GRADES. Telemetry plate (identity lock, section 6) and
+   Abhinav plate (section 7) from the SAME data JSON. Same numbers,
+   two compositions. No number may differ between grades.
+6. WHIPSTER GATE. Critique your own render harshly against section 8.
+   Any FAIL item = rebuild and re-shoot. Show pixels, not claims.
+7. FINAL SYNTHESIS. Report: RUN_ID + verify result, decision vs
+   baseline, provenance caveats (synthetic/cached/missing named),
+   verdict + triggers, top edges table, exact file paths.
+
+# DATA RULES — NON-NEGOTIABLE
+- Real fetched data only. Every number traceable to source + fetched
+  UTC timestamp printed on the visual.
+- Missing = labelled MISSING / UNKNOWN / PARTIAL on screen. Never fill,
+  interpolate silently, or present an estimate as a measurement.
+- Building height: OSM `height` tag, else `building:levels` x 3.0 m
+  labelled ESTIMATE, else footprint-only UNKNOWN. Never invent height,
+  terrain, land, or a straight sea leg.
+- Synthetic inputs (offline runs, seeded loads) labelled SYNTHETIC on
+  every KPI they touch. No annual extrapolation from a short window.
+  Modelled saving is never "verified saving"; field_verified stays 0
+  until a company dataset proves it.
+- Licences on screen: OSM Overpass ODbL, NVDB/Trafikkdata NLOD,
+  MET/Kartverket CC BY 4.0.
+- Secrets never in chat, code, commits, or visuals. Keys only in
+  environment / GitHub Actions secrets / secure vault.
+
+# GUARDRAILS
+- Respect gate refusals. Report the reason accurately.
+- Never overstate authority: gated passage = software check passed,
+  NOT field authorization, NOT dispatch, NOT a company saving.
+- If modifying src/nbd: read AGENTS.md, CLAUDE.md, ARCHITECTURE.md
+  first; register in system.py; add a test where the system must
+  withhold a claim; pass `python -m pytest -q` before finishing.
+- Visuals: dark only, no light theme, no emoji icons, no naked counts,
+  no clipped/overlapping text, tables aligned in monospace columns.
+```
+
+---
+
+## 2. Setup (10 minutes)
+
+```bash
+git clone https://github.com/Astheno-sphere/NORA_BUILD_DAY.git
+cd NORA_BUILD_DAY
+python -m venv .venv && source .venv/bin/activate
+python -m pip install -e ".[all]"
+nbd companies            # registered cases/workflows
+nbd system --json        # tools, MCP count, readiness
+nbd sources              # live vs cached vs synthetic, missing keys
+```
+
+Offline / no keys (everything synthetic-labelled, still gated):
+
+```bash
+export NBD_OFFLINE=1
+nbd workflow fusen --json
+nbd workflow vegvesen --json
+nbd verify-run <RUN_ID>
+nbd serve                # cockpit http://127.0.0.1:3000/  /workspaces  /scene
+```
+
+Live adapters need keys in environment only (never commit):
+`FROST_CLIENT_ID` (+ secret), BarentsWatch AIS client id/secret,
+optionally `NBD_TOKEN` to protect POST endpoints when serving beyond
+loopback. Keyless live sources work with no key: NVDB, Trafikkdata,
+MET/yr.no, Kartverket, OSM Overpass, PVGIS, spot prices, Entur, SSB.
+
+---
+
+## 3. How a test looks (what to expect)
+
+| Run | Command | Honest expected behaviour |
+|---|---|---|
+| FUSen battery | `nbd workflow fusen --json` | 7/7 gates; cost/peak window saving; synthetic load labelled; **no annual extrapolation** |
+| Vegvesen safety | `nbd workflow vegvesen --json` | 7/7 gates; optimised vs blackspot avoided accidents with low/high bounds |
+| Vegvesen winter | `nbd workflow vegvesen_winter --json` | May **REFUSE** at defaults (G2 feasibility / G6 straddle) — KPIs withheld, reason named. That is the integrity proof, not a bug to hide |
+| FUSen install | `nbd workflow fusen_install --json` | Modelled saving, `field_verified=0`, waste/rework/queue KPIs, regressions shown not hidden |
+
+Every accepted run writes `out/system/<RUN_ID>/`:
+`workflow.json · card.json · result.json/csv · report.json ·
+provenance.json · science.json · brief.html`.
+Verify with `nbd verify-run <RUN_ID>` (integrity passed ≠ operational
+approved; both flags are printed, read them).
+
+Workflows available: `vegvesen_winter, vegvesen, fusen, fusen_install,
+glitre, glitre_choices, statsbygg, siemens, grieg, grieg_offshore, all`.
+MCP gateway equivalents: `list_sources, run_workflow, get_run,
+compare_runs, explain_kpi`.
+
+---
+
+## 4. The scientific architecture you are standing on
+
+- **Decision compiler:** adapters pull live/cached/synthetic data with
+  provenance labels → solver/lab computes → gates G0–G6 accept or
+  refuse → brief + ledger. The engine can refuse a bad number; that is
+  the product.
+- **Science kernel:** evidence packets, abstention, quarantine of
+  unsupported claims, per-KPI source + run_id.
+- **GIS twin:** OSM graph is the geometry truth; NVDB/Trafikkdata/MET/
+  Kartverket join onto OSM edges; CesiumJS (3D) + deck.gl/MapLibre
+  (2.5D) + canvas fallback render one scene contract (`/scene`,
+  `GET /api/scene/<place>`). Visuals render truth, never invent it.
+- **Labs vs workflows:** `winter_lab / solar_lab / install_lab` are
+  exploratory; gated workflows are the claim-bearing path. Keep them
+  separated in every report.
+
+---
+
+## 5. Fetch recipe — Norwegian geography + true conditions
+
+For any place, fetch and join **per OSM edge** (this is the step most
+people skip; ranking by road name alone is a FAIL):
+
+1. **OSM Overpass** (bbox): highway ways (motorway…service/link) =
+   edges with ref/name/class/surface/lanes/maxspeed/bridge/tunnel/
+   oneway/length/centroid; buildings (height / building:levels);
+   water, landuse/natural/leisure, coastline, place labels.
+2. **NVDB** (kommune or `kartutsnitt`, paginate fully — stop when a
+   page adds no new ids): 540 AADT, 570 accidents (+ winter months
+   11,12,1,2,3 subset), 60 bridges, 581 tunnels, 105 speed.
+   Sample points ≤250 m → nearest OSM vertex ≤350 m
+   (EPSG:25833→4326). Report matched/total for every layer.
+3. **MET locationforecast 2.0 compact** at place centre, 24 h:
+   temp, RH, wind, precip; dew point Magnus (a=17.27, b=237.7)
+   labelled DERIVED.
+4. **Kartverket DTM1** height at top-40 edge centroids (PARTIAL).
+5. **Trafikkdata** points in bbox (PARTIAL until hourly volumes wired).
+6. **Label, don't fake, the missing:** DATEX II road-surface
+   temp/friction, Frost/ERA5 history, R610/manual dose floors,
+   residual salt/brine, ELRAPP event ledger/costs, fleet/depot/hopper.
+   Each is MISSING with reason (key/account/pilot-gated) until wired
+   and tested.
+
+**Readiness score (locked formula, printed on plate):**
+
+```text
+score = 100 * (0.35*AADT/maxAADT + 0.20*accidents/maxAcc
+             + 0.15*roadClass + 0.12*min(bridges+tunnels,3)/3
+             + 0.10*speed/90 + 0.08*min(length,2000m)/2000)
+class: primary 1.0, secondary .85, tertiary .7,
+       unclassified .5, residential .4, service .25
+```
+
+**Triggers (8, fixed):** air ≤+1 °C pre-salt · air ≤0 °C ice ·
+dew spread ≤1 K frost · precip 24h >0 wash-off · RH ≥90% damp ·
+wind ≥10 m/s blow-off · bridge decks in top routes · road-surface
+temp DATEX (UNKNOWN until wired).
+Verdict `NO SALTING TRIGGER` iff min 24h temp > +1 °C.
+Always: **readiness order, NOT dispatch.**
+
+---
+
+## 6. Telemetry grade (identity lock — do not redesign)
+
+Canonical base: Averøy telemetry plate/HTML; full spec in
+`TELEMETRY-GIS-IDENTITY-LOCK.md`. Essentials:
+
+- 3200×2000 dark plate, background `#0a0e12`, panels `#10161d`,
+  edge `#263442`, text `#d9e6f0`, muted `#8fa5b5`, cyan `#38d6e8`,
+  amber `#ffb454`, green `#4ade80`, red `#f87171`. Monospace only.
+- Header: place + layers + verdict. Map left ~58%: sea/land from
+  coastline flood-fill mask (never invented land), landuse, water,
+  buildings (amber extrusion = height tag, cyan = levels estimate,
+  footprint-only = unknown), roads by class, primary/trunk
+  score-coloured (red ≥70, amber ≥40), top-5 numbered, place labels
+  de-collided, north arrow, labelled scale bar, EPSG:4326 caption.
+- Building-height inset zoom of a named centre.
+- Right panels, aligned monospace tables:
+  `01 TRUE CONDITIONS + TRIGGERS` · `02 TOP READINESS EDGES
+  (per OSM edge)` · `03 GPT PARAMS/FETCHES — FACTORED vs MISSING`
+  (18 rows, FETCHED/DERIVED/PARTIAL/MISSING) ·
+  `04 REFERENCES / APIS / LICENCES`.
+- Footer: fetched UTC, bbox, kommune, layer counts, height breakdown,
+  instructions, limits.
+- HTML twin: offline canvas, hover road → ref/name/class/score, same
+  tables, no CDN. GeoJSON twin for QGIS (`height_m`, `height_source`,
+  `score` per feature).
+
+Per-place deltas allowed ONLY: place name, kommune, bbox/view, MET
+centre, inset centre, scale-bar length, label de-collision distances.
+Everything else identical.
+
+## 7. Abhinav grade (poster composition, same truth)
+
+- Portrait 4:5, charcoal `#1C1A19`, cream `#E8DFD0`, **one** accent
+  (terracotta), palette strip with hexes, italic kicker question
+  ("where should the salt go first"), hero map (coastline land/sea,
+  cream buildings, amber height-known, score ramp sage→amber→red,
+  numbered top-5, north + scale), restrained 3-column tables, huge
+  title at bottom, source footer.
+- Same data JSON as telemetry. If a number differs, the poster FAILS.
+- Restraint is the style: hierarchy, line-work, whitespace. Dense
+  tables are the known weakness — cut rows, never shrink truth.
+
+## 8. Whipster gate (harsh self-critique, before showing anyone)
+
+FAIL if any: light surface · naked count without source/time ·
+unlabelled synthetic or estimate · invented height/terrain/land ·
+straight invented sea leg · clipped or overlapping text · land
+invisible or sea/land swapped · verdict without trigger rows ·
+MISSING hidden · unaligned table columns · road-name ranking instead
+of per-edge · annual extrapolation · "verified" saving without field
+data. Rebuild, re-shoot, re-judge. PASS is the floor; the human
+pixel verdict outranks it.
+
+## 9. Worked examples (copy these patterns)
+
+- **Molde** — first live salting plate: E39 readiness first; lesson:
+  OSM graph existed but wasn't joined → weak. Don't repeat.
+- **Averøy** — the identity-lock base: 4,657 edges, 13,956 buildings
+  (16 height-tagged, 1,629 levels-estimate, rest unknown), F64
+  Averøyveien top edge 85.8, no trigger at 5.2 °C. Telemetry +
+  interactive HTML + QGIS GeoJSON.
+- **Oslo** — same base at city scale: central bbox, 34,900 edges,
+  109,910 buildings, E18/Ring 3/E6 top readiness, no trigger at
+  8.0 °C; plus Abhinav v2 poster from identical data.
+- **Bodø** — next place on the locked base: same fetch recipe, same
+  panels, both grades; only the allowed per-place deltas change.
+  (In progress at lock date — treat its numbers as unproven until
+  its plate + JSON land with provenance.)
+
+Generator scripts to imitate: `averoy_telemetry_*.py`,
+`oslo_telemetry_*.py`, `oslo_abhinav_v2_*.py` (place scripts live
+alongside their plates; repo scene code in `src/nbd/scene.py`,
+cockpit in `src/nbd/web.py` + `webui/`).
+
+## 10. Contribution rules
+
+- Branch, don't push main. CI green (3.11/3.12/3.13) before merge.
+  Workflow files (`.github/workflows/*`) need the web editor — the
+  GitHub App lacks workflows permission.
+- New adapter = probe + test + provenance label + gate behaviour +
+  fallback, or it is "registered", not "wired". Say which.
+- New visual = data JSON + generator script + plate + HTML + whipster
+  rounds recorded. Show pixels in the PR.
+- Company data only with that company's dataset + sign-off; until
+  then synthetic-labelled demos and readiness language only.
+
+## 11. Final report template
+
+```text
+Place / question / fetched UTC:
+Probe: live [...] cached [...] synthetic [...] missing keys [...]
+Runs: <RUN_ID> gates x/7 verify <result> | REFUSED <gate+reason>
+Decision vs baseline: [...]
+Provenance caveats: [...]
+Verdict + triggers: [...]
+Top edges: # ref/name score AADT acc winter bridges km/h len height
+Files: plate / poster / HTML / GeoJSON / JSON / script (exact paths)
+Whipster: FAIL rounds [...] -> PASS; human pixel verdict pending
+Authority: software check only — not dispatch / not field approval
+```

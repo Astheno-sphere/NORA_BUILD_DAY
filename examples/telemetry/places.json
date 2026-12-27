@@ -1,0 +1,50 @@
+{
+  "averoy": {
+    "kommune": "1554",
+    "centre": [
+      63.05323,
+      7.63192
+    ],
+    "bbox_fetch": [
+      63.0,
+      7.38,
+      63.165,
+      7.76
+    ],
+    "script": "averoy_telemetry.py",
+    "poster": null
+  },
+  "oslo": {
+    "kommune": "0301",
+    "centre": [
+      59.9139,
+      10.7522
+    ],
+    "bbox_fetch": [
+      59.86,
+      10.62,
+      59.98,
+      10.9
+    ],
+    "script": "oslo_telemetry.py",
+    "poster": "oslo_abhinav_poster.py"
+  },
+  "bodo": {
+    "kommune": "1804",
+    "centre": [
+      67.2804,
+      14.4049
+    ],
+    "script": "bodo_telemetry.py",
+    "poster": "bodo_abhinav_poster.py"
+  },
+  "molde": {
+    "kommune": "1506",
+    "centre": [
+      62.7375,
+      7.1591
+    ],
+    "script": null,
+    "note": "per-edge rebuild pending; do not claim telemetry grade yet"
+  }
+}
