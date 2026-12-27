@@ -6,7 +6,7 @@ Read `docs/TELEMETRY-GIS-IDENTITY-LOCK.md` (telemetry base) and
 
 ## Install
 ```bash
-python -m pip install -e ".[viz]"
+python -m pip install -e ".[viz,routing]"
 ```
 
 ## Run a place
@@ -40,3 +40,17 @@ previews in `docs/assets/`; full PNG plates are regenerated locally.
 
 ## v2 + QGIS/PostGIS/momepy
 `python examples/telemetry/build_v2_panels.py` (panels 05-08), `build_qgis_postgis_momepy.py` (GeoPackage/.qgs/momepy/DuckDB), `build_qgis_momepy_plate.py`, SQL in `postgis-duckdb-queries.sql`. Install `pip install -e '.[viz]'`. Checklist: docs/EXHAUSTIVE-PARAMS-CHECKLIST.md
+
+## Reproduce ANY Norwegian place (telemetry + solved + Abhinav, one command)
+```bash
+python reproduce_place.py --place Alesund --kommune 1507 \
+    --centre 62.4722,6.1495 --bbox 62.44,6.10,62.50,6.26 --out out/alesund
+```
+Live OSM/NVDB/MET/Kartverket fetch, per-edge join, locked score, triggers,
+OR-Tools solver scenario (nearest-neighbour fallback, labelled), refined
+coastline land-mask map. Outputs `<slug>-telemetry.png`, `<slug>-abhinav.png`,
+`<slug>-data.json`, `<slug>.geojson` (QGIS). Keep bbox central
+(~0.06 x 0.16 deg) or Overpass/NVDB fetches get heavy. Kristiansund
+originals: `kristiansund_telemetry.py`, `kristiansund_abhinav_poster.py`,
+`kristiansund_solver.py`. Prompt for an LLM/agent: `docs/NORA-PLAYBOOK-PROMPT.md`
+sections 13-15 (solver layer, formatting whipster, reproduce elsewhere).

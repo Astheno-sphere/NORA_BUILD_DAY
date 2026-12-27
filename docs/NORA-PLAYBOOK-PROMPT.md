@@ -50,6 +50,14 @@ for QGIS + data/provenance JSON + reproducible script]
      comparison. A refusal with KPIs withheld is a correct result.
 4. FETCH REAL GEOGRAPHY (for GIS visuals). Per section 5 below.
    Join everything per OSM edge. Rank edges, never road names alone.
+4b. RUN THE DECISION MACHINERY (GPT layer, mandatory). Bind visuals
+   to a RUN_ID: gated `vegvesen_winter` + `vegvesen` workflows,
+   `winter_lab` 8 policies (fixed/temperature/preventive/residual/
+   forecast/mpc/robust/environment) with surface state, fleet,
+   failure delta and Pareto frontier, and `salting_baseline`
+   mass/cost cells. REFUSED run = show refusal, withhold KPIs.
+   Scenario/synthetic inputs labelled; saving stays null until
+   paired measured-friction evidence (winter_evidence) passes.
 5. RENDER BOTH GRADES. Telemetry plate (identity lock, section 6) and
    Abhinav plate (section 7) from the SAME data JSON. Same numbers,
    two compositions. No number may differ between grades.
@@ -222,7 +230,17 @@ Canonical base: Averøy telemetry plate/HTML; full spec in
   `01 TRUE CONDITIONS + TRIGGERS` · `02 TOP READINESS EDGES
   (per OSM edge)` · `03 GPT PARAMS/FETCHES — FACTORED vs MISSING`
   (18 rows, FETCHED/DERIVED/PARTIAL/MISSING) ·
-  `04 REFERENCES / APIS / LICENCES`.
+  `04 REFERENCES / APIS / LICENCES` · `05 POLICY LAB` (8 policies:
+  salt/risk/NOK/missed/frontier, failure delta, forecast sigma) ·
+  `06 SURFACE/FRICTION` (salt/water/ice/snow, mu, refreeze, runoff;
+  bridge -1C tunnel +1C proxies labelled UNCALIBRATED) ·
+  `07 FLEET + ROUTE AUDIT` (trucks/shift/hopper/reload, sector vs
+  optimised vs priority, missing/duplicates/shift violations,
+  A-road clearance, ABSTAIN state) · `08 MASS/BASELINE/EVIDENCE`
+  (initial/applied/loss/remaining kg, baseline cells, budget scale
+  arithmetic, paired-study blocks n/20). Header gate strip:
+  RUN_ID, gates x/7, verify result, data level. Any panel not run
+  = printed NOT RUN + reason, never silently omitted.
 - Footer: fetched UTC, bbox, kommune, layer counts, height breakdown,
   instructions, limits.
 - HTML twin: offline canvas, hover road → ref/name/class/score, same
@@ -251,7 +269,9 @@ FAIL if any: light surface · naked count without source/time ·
 unlabelled synthetic or estimate · invented height/terrain/land ·
 straight invented sea leg · clipped or overlapping text · land
 invisible or sea/land swapped · verdict without trigger rows ·
-MISSING hidden · unaligned table columns · road-name ranking instead
+MISSING hidden · policy/fleet/cost/gate panels absent without
+NOT RUN label · readiness score presented as dispatch/dose ·
+unaligned table columns · road-name ranking instead
 of per-edge · annual extrapolation · "verified" saving without field
 data. Rebuild, re-shoot, re-judge. PASS is the floor; the human
 pixel verdict outranks it.
@@ -276,6 +296,42 @@ Generator scripts to imitate: `averoy_telemetry_*.py`,
 `oslo_telemetry_*.py`, `oslo_abhinav_v2_*.py` (place scripts live
 alongside their plates; repo scene code in `src/nbd/scene.py`,
 cockpit in `src/nbd/web.py` + `webui/`).
+
+### Sample pictures — what good looks like
+
+> Path note: images below use relative links and render when this file
+> sits beside the plates (goal files) or when copied into GitHub
+> `docs/` together with an `assets/` folder holding the same PNGs
+> (adjust to `assets/<file>.png` there). Large GeoJSON/HTML stay out
+> of git — plates only.
+
+**Averøy — telemetry grade (identity-lock base).** Verdict: NO
+SALTING TRIGGER, 5.2 °C. Top edge F64 Averøyveien 85.8.
+Provenance: OSM 4,657 edges + 13,956 buildings, NVDB joined
+per edge, MET live; DATEX unknown, labelled.
+
+![Averøy telemetry plate](averoy-telemetry-gis-plate-2026-12-27-thumb.jpg)
+
+**Oslo — telemetry grade.** Verdict: NO SALTING TRIGGER, 8.0 °C.
+Top edge E18 75.9 (AADT 80,600). Provenance: 34,900 edges,
+109,910 buildings, NVDB 540/570/60/581/105 joined per edge.
+
+![Oslo telemetry plate](oslo-telemetry-gis-plate-2026-12-27-thumb.jpg)
+
+**Oslo — Abhinav grade, same data.** Verdict/top edge/provenance
+identical to telemetry above; only composition changes.
+
+![Oslo Abhinav plate](oslo-telemetry-abhinav-v2-plate-2026-12-27-thumb.jpg)
+
+**Bodø — telemetry grade.** Verdict: NO SALTING TRIGGER, 3.6 °C.
+Top edge Rv80 Bodøveien 70.8 (AADT 20,700). Provenance: 3,207
+edges, 16,719 buildings, NVDB joined per edge, DATEX unknown.
+
+![Bodø telemetry plate](bodo-telemetry-gis-plate-2026-12-27-thumb.jpg)
+
+**Bodø — Abhinav grade, same data.**
+
+![Bodø Abhinav plate](bodo-telemetry-abhinav-v2-plate-2026-12-27-thumb.jpg)
 
 ## 10. Contribution rules
 
@@ -305,5 +361,83 @@ Authority: software check only — not dispatch / not field approval
 ```
 
 
-## v2 mandatory
-Run panels 05-08 + QGIS/PostGIS/momepy, exhaustive params checklist on screen (FETCHED/DERIVED/PARTIAL/MISSING/NOT RUN). Whipster FAIL if absent or identity lost.
+## 12. GPT-layer gap audit (2026-12-27, read before rendering)
+
+Honest finding: Averøy/Oslo/Bodø plates show fetch + readiness
+score + triggers, NOT GPT's decision machinery. Missing on screen
+until identity-lock v2 panels 05–08 land: 8 dose policies, surface
+physics (salt/water/ice/snow/friction/refreeze/runoff), fleet +
+directed depot routes + forbidden turns, failure/recourse, Pareto
+frontier + cost split, CVRP route audit + abstain, salt mass
+balance + hopper deficit, baseline cells + budget arithmetic,
+paired-evidence gate, NB2 EB benefit bounds, G0–G6/RUN_ID binding.
+Full table with source file per item and inclusion spec:
+`gpt-visual-gap-audit-2026-12-27.md`. Data-missing items (DATEX,
+Frost/ERA5, R610, residual, ELRAPP, real fleet, measured friction)
+stay MISSING-labelled and must not excuse omitting A-layer
+scenario panels computable today.
+
+![Kristiansund telemetry plate](kristiansund-telemetry-gis-plate-2026-12-27-thumb.jpg)
+*Kristiansund telemetry — NO SALTING TRIGGER, 5.0°C, top 70 Dalegata 76.6, fetched 2026-12-27 03:44 UTC.*
+
+![Kristiansund Abhinav plate](kristiansund-telemetry-abhinav-v2-plate-2026-12-27-thumb.jpg)
+*Kristiansund Abhinav — same data, poster grade.*
+
+## 13. Solver layer — efficient routing + salting money (mandatory, added 2026-12-27)
+
+Ranking readiness is NOT optimisation. Every salting visual must also run,
+or explicitly NOT-RUN-label, a solver scenario:
+
+1. **Service set:** top-N readiness edges (state N, real scores/lengths).
+2. **Graph distances:** deadhead on the OSM road graph (Dijkstra between
+   snapped edge centroids), drawn along road geometry. Straight lines
+   across water/land = whipster FAIL. State turn-restriction/oneway status.
+3. **Solver:** OR-Tools VRP (`pip install -e ".[routing,viz]"`), hopper
+   capacity, trucks available vs trucks chosen printed.
+4. **Honest baseline:** nearest-neighbour heuristic, never score-order
+   strawman (score order may be shown for reference only, labelled).
+5. **Dose + cost scenario:** width, dose baseline vs optimised formula,
+   salt NOK/t, spread NOK/km, drive NOK/km — every assumption printed.
+   Dose formula is NOT R610 until the manual is wired.
+6. **Saving language:** `scenario saving NOK/event, unverified`,
+   `saving_verified=null`, `field_verified=0`. No trigger tonight =
+   hypothetical trigger-night arithmetic. Never annualise without
+   event-ledger (ELRAPP) frequency.
+7. **Why this was missing before:** plates ranked only; winter_lab was
+   schematic; vegvesen_winter refused at defaults; no real
+   depot/fleet/dose/DATEX — routing was never bound to place edges.
+
+Worked example Kristiansund 2026-12-27: top-60 edges, 29.18 service-km,
+nearest-neighbour 82.0 km -> OR-Tools 67.0 km (1 of 3 trucks chosen),
+salt 4,085 -> 3,234 kg, cost 13,846 -> 12,146 NOK/event,
+scenario saving 1,700 NOK (12.3%), unverified. Script:
+`kristiansund_solver_fixed_2026-12-27.py`, JSON:
+`kristiansund-solver-scenario-2026-12-27.json`.
+
+## 14. Formatting whipster additions (Kristiansund bugs, 2026-12-27)
+
+FAIL if: road name truncated mid-word (Wilhelm Dalls / Fostervolds ga) ·
+status word truncated (FETC/PART/MISS) · palette strip overlaps header
+text · inset caption overlaps map caption · place label clipped at map
+edge · stray axis ticks · scale bar without 0/1/2 ticks aligned to bar
+ends · top-5 marker clipped by view edge · title overlaps table columns ·
+footer overlaps body text · solver route drawn as straight sea leg.
+Fix by widening view, shortening labels honestly, moving inset/title,
+never by shrinking truth.
+
+## 15. Reproduce on another machine (git + prompt)
+
+```bash
+git clone --branch build/telemetry-engine https://github.com/Astheno-sphere/NORA_BUILD_DAY.git
+cd NORA_BUILD_DAY   # PR #56, head 15f2c27 at audit time; main untouched for GPT work
+python -m venv .venv && source .venv/bin/activate
+python -m pip install -e ".[all]"        # includes routing (OR-Tools) + viz
+# then feed section 1 master prompt + sections 13-14 to your agent
+```
+
+Honest status at 2026-12-27 audit: Averoy/Oslo/Bodo scripts + identity
+lock + playbook are on PR #56; Kristiansund script/config and the solver
+script are NOT yet on that branch, and `build_v2_panels.py` still carries
+a local `/tmp` path — so Kristiansund both-grades is not yet reproducible
+from git+prompt alone until those are pushed and places.json gains
+Kristiansund. Live APIs = same method, numbers differ by fetch time.

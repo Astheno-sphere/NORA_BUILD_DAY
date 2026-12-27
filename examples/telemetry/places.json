@@ -44,7 +44,42 @@
       62.7375,
       7.1591
     ],
-    "script": null,
-    "note": "per-edge rebuild pending; do not claim telemetry grade yet"
+    "bbox_fetch": [
+      62.71,
+      7.08,
+      62.77,
+      7.26
+    ],
+    "script": "reproduce_place.py --place Molde --kommune 1506 --centre 62.7375,7.1591 --bbox 62.71,7.08,62.77,7.26"
+  },
+  "kristiansund": {
+    "kommune": "1505",
+    "centre": [
+      63.1103,
+      7.728
+    ],
+    "bbox_fetch": [
+      63.06,
+      7.62,
+      63.16,
+      7.85
+    ],
+    "script": "kristiansund_telemetry.py",
+    "poster": "kristiansund_abhinav_poster.py",
+    "solver": "kristiansund_solver.py"
+  },
+  "alesund": {
+    "kommune": "1507",
+    "centre": [
+      62.4722,
+      6.1495
+    ],
+    "bbox_fetch": [
+      62.44,
+      6.1,
+      62.5,
+      6.26
+    ],
+    "script": "reproduce_place.py --place Alesund --kommune 1507 --centre 62.4722,6.1495 --bbox 62.44,6.10,62.50,6.26"
   }
 }
