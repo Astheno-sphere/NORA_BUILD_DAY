@@ -33,7 +33,7 @@ def plate(place, kommune, bbox, fetched, verdict, conditions, triggers, params, 
     t(3.5,91.2,f"{verdict}. Readiness order only — hypothetical trigger-night arithmetic, not field authorisation.",TXT,11,"bold")
     y=88.3
     def section(title):
-        nonlocal y; t(2,y,title,GOLD,10,"bold"); y-=0.7
+        nonlocal y; t(2,y,title,GOLD,10,"bold"); y-=1.3
     def table(headers,rows,colx,fs=7.2,rowh=1.05):
         nonlocal y
         box(2,y-rowh*(len(rows)+1)-0.4,96,rowh*(len(rows)+1)+0.4)
@@ -70,7 +70,33 @@ def plate(place, kommune, bbox, fetched, verdict, conditions, triggers, params, 
     t(2,1.2,"NORA_BUILD_DAY · two-image system locked 2026-12-27 · all numbers trace to data.json",MUT,7)
     fig.savefig(out,facecolor=BG); plt.close(fig); print(out)
 
-# Alesund
+def from_data(path,out):
+    a=json.load(open(path)); m=a["met"]; s=a["solver"]; st=a.get("stats",{}); j=a.get("join",{})
+    plate(a["place"],a["kommune"],a["bbox"],a["fetched_utc"][:19]+"Z",a["verdict"],
+     [["Air temp",f"{m['T']}C","<=+1C pre-salt","YES" if m['T']<=1 else "NO"],
+      ["24h min",f"{m['min24']}C","<=0C ice","YES" if m['min24']<=0 else "NO"],
+      ["RH / wind",f"{m['RH']}% / {m['wind']} m/s","RH>=90 / wind>=10","YES" if m['RH']>=90 or m['wind']>=10 else "NO"],
+      ["Precip 24h",f"{m['precip24']:.1f} mm","wash-off","YES" if m['precip24']>0 else "NO"],
+      ["Dew (derived)",f"{m['dew']}C spread {m['T']-m['dew']:.1f}K","spread<=1K","YES" if m['T']-m['dew']<=1 else "NO"],
+      ["Road-surface DATEX","NOT FETCHED","surface temp","UNKNOWN"]],
+     None,
+     [["OSM graph per-edge incl inner/lanes","FETCHED",f"{st.get('edges','?')} edges"],
+      ["OSM buildings+height/levels","FETCHED",f"{st.get('buildings','?')} bldg"],
+      ["NVDB 540/570/60/581/105 join","FETCHED",str(j)[:26]],
+      ["MET + dew derived","FETCHED/DERIVED",f"{m['T']}C dew {m['dew']}C"],
+      ["Kartverket DTM / Trafikkdata","PARTIAL","top edges / locations"],
+      ["QGIS/momepy","PARTIAL","qgis_easy tiers"],
+      ["Solver routing","SCENARIO",s.get("method","")[:26]],
+      ["DATEX/Frost/R610/residual/ELRAPP/fleet","MISSING","key/pilot-gated"]],
+     a["top_edges"],
+     [["Route km",s.get("nn_km",""),s.get("opt_km",""),"deadhead on graph"],
+      ["Cost NOK/event",s.get("nn_cost_nok_event",""),s.get("opt_cost_nok_event",""),"unverified"],
+      ["Saving","—",s.get("scenario_saving_nok_event",""),"saving_verified=null"]],
+     out, "IMAGE 1 telemetry/abhinav png")
+if __name__=="__main__":
+    import argparse; ap=argparse.ArgumentParser(); ap.add_argument("--data"); ap.add_argument("--out",default="telemetry-depth.png"); x=ap.parse_args()
+    if x.data: from_data(x.data,x.out); raise SystemExit
+# legacy local samples (author machine only)
 a=json.load(open(f"{BASE}/alesund-repro/alesund-data.json")); m=a["met"]; s=a["solver"]
 plate("Ålesund","1507",a["bbox"],a["fetched_utc"][:19]+"Z",a["verdict"],
  [["Air temp",f"{m['T']}C","<=+1C pre-salt","NO"],["24h min",f"{m['min24']}C","<=0C ice","NO"],
