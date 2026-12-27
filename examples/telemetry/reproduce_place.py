@@ -221,8 +221,6 @@ def main():
     prov["DATEX/Frost/R610/residual/ELRAPP"] = {"status": "MISSING key/account/pilot-gated"}
 
     # ---- Solver scenario: top-60 edges, road-graph Dijkstra deadhead ----
-    sel = ranked[:60]
-    nodes = [(LAT, LON)] + [tuple(e["centroid"]) for e in sel]
     adj = defaultdict(list)
     for e in edges:
         g = e["geom"]
@@ -230,6 +228,18 @@ def main():
             d = hav(g[i], g[i+1]); adj[g[i]].append((g[i+1], d)); adj[g[i+1]].append((g[i], d))
     verts = list(adj)
     def snap(p): return min(verts, key=lambda v: (v[0]-p[0])**2 + (v[1]-p[1])**2)
+    comp = {}; cid = 0
+    for v in verts:
+        if v in comp: continue
+        dq = deque([v]); comp[v] = cid
+        while dq:
+            u = dq.popleft()
+            for w, _ in adj[u]:
+                if w not in comp: comp[w] = cid; dq.append(w)
+        cid += 1
+    main_comp = Counter(comp.values()).most_common(1)[0][0]
+    sel = [e for e in ranked if comp[snap(tuple(e["centroid"]))] == main_comp][:60]
+    nodes = [(LAT, LON)] + [tuple(e["centroid"]) for e in sel]
     snapped = [snap(p) for p in nodes]
     import heapq
     def dijkstra(src):
@@ -315,13 +325,12 @@ def main():
                     gx = int((x1+(x2-x1)*k/n-VIEW[0])/(VIEW[1]-VIEW[0])*GW)
                     gy = int((y1+(y2-y1)*k/n-VIEW[2])/(VIEW[3]-VIEW[2])*GH)
                     if 0 <= gx < GW and 0 <= gy < GH: gm[gy, gx] = 1
+        gm2 = gm.copy()
+        gm2[1:, :] |= gm[:-1, :]; gm2[:-1, :] |= gm[1:, :]
+        gm2[:, 1:] |= gm[:, :-1]; gm2[:, :-1] |= gm[:, 1:]; gm = gm2
         sea = np.zeros_like(gm); dq = deque()
-        for x in range(GW):
-            for y in (0, GH-1):
-                if not gm[y, x] and not sea[y, x]: sea[y, x] = 1; dq.append((y, x))
-        for y in range(GH):
-            for x in (0, GW-1):
-                if not gm[y, x] and not sea[y, x]: sea[y, x] = 1; dq.append((y, x))
+        for y in range(GH):  # west border seed (coastal places; east/south may be land)
+            if not gm[y, 0] and not sea[y, 0]: sea[y, 0] = 1; dq.append((y, 0))
         while dq:
             y, x = dq.popleft()
             for dy, dx in ((1,0),(-1,0),(0,1),(0,-1)):
@@ -385,9 +394,9 @@ def main():
             seen.append((p["lon"], p["lat"]))
             ax.text(p["lon"], p["lat"], p["name"], color="#d9e6f0" if dark else "#E8DFD0",
                     fontsize=7.5, ha="center", zorder=9)
-        ax.annotate("", xy=(VIEW[1]-.012, VIEW[3]-.006), xytext=(VIEW[1]-.012, VIEW[3]-.016),
+        ax.annotate("", xy=(VIEW[1]-.008, VIEW[3]-.004), xytext=(VIEW[1]-.008, VIEW[3]-.009),
                     arrowprops=dict(color="white", lw=1.2), zorder=9)
-        ax.text(VIEW[1]-.012, VIEW[3]-.004, "N", color="white", fontsize=9, ha="center", weight="bold", zorder=9)
+        ax.text(VIEW[1]-.008, VIEW[3]-.0025, "N", color="white", fontsize=9, ha="center", weight="bold", zorder=9)
         km2 = 2/(111.32*math.cos(math.radians(LAT)))
         ax.plot([VIEW[0]+.01, VIEW[0]+.01+km2], [VIEW[2]+.006]*2, color="white", lw=2.5, zorder=9)
         ax.text(VIEW[0]+.01, VIEW[2]+.009, "0        2 km", color="white", fontsize=7,
