@@ -136,7 +136,8 @@ def main():
     kart = f"{int(x0)},{int(y0)},{int(x1)},{int(y1)}"
     def nvdb(tid):
         url = f"https://nvdbapiles.atlas.vegvesen.no/vegobjekter/api/v4/vegobjekter/{tid}"
-        params = {"kommune": a.kommune, "kartutsnitt": kart,
+        # kartutsnitt only: NVDB kommune codes can lag kommunereform (Alesund 1507 returns 0 rows)
+        params = {"kartutsnitt": kart,
                   "inkluder": "egenskaper,lokasjon,geometri", "antall": 1000}
         objs, pages, seen, status = [], 0, set(), None
         while url and pages < 80:
@@ -243,7 +244,7 @@ def main():
     D = []
     for s in snapped:
         dist = dijkstra(s)
-        D.append([dist.get(t, hav(nodes[i], nodes[j])*1.3*1000) for j, t in enumerate(snapped)])
+        D.append([dist.get(t, hav(nodes[i], nodes[j])*1.3) for j, t in enumerate(snapped)])  # hav=metres; fallback=circuity proxy, disconnected component
     def nn_route():
         un, cur_i, route, tot = set(range(1, len(nodes))), 0, [0], 0
         while un:
@@ -356,8 +357,24 @@ def main():
         segs = [[(p[1], p[0]) for p in e["geom"]] for e in edges]
         ax.add_collection(LineCollection(segs, colors=[ramp(e["score"]) for e in edges],
                                          linewidths=[1.6 if e["score"] >= 40 else .5 for e in edges], zorder=6))
-        rp = [nodes[i] for i in opt_r]
-        ax.plot([p[1] for p in rp], [p[0] for p in rp], color="#38d6e8", lw=1.4, ls="--", zorder=7)
+        for li in range(len(opt_r)-1):
+            src, dst = snapped[opt_r[li]], snapped[opt_r[li+1]]
+            dist = {src: 0}; par = {}; pq = [(0, src)]
+            while pq:
+                d, u = heapq.heappop(pq)
+                if u == dst: break
+                if d > dist.get(u, 1e18): continue
+                for v, w in adj[u]:
+                    nd = d + w
+                    if nd < dist.get(v, 1e18): dist[v] = nd; par[v] = u; heapq.heappush(pq, (nd, v))
+            if dst in par or dst == src:
+                path, cur = [dst], dst
+                while cur != src: cur = par[cur]; path.append(cur)
+                path.reverse()
+                ax.plot([p[1] for p in path], [p[0] for p in path], color="#38d6e8", lw=1.4, ls="--", zorder=7)
+            else:  # disconnected component: labelled proxy leg
+                ax.plot([nodes[opt_r[li]][1], nodes[opt_r[li+1]][1]],
+                        [nodes[opt_r[li]][0], nodes[opt_r[li+1]][0]], color="#ffb454", lw=1.0, ls=":", zorder=7)
         for i, e in enumerate(top[:5], 1):
             ax.scatter([e["centroid"][1]], [e["centroid"][0]], s=90, fc="#f87171", ec="white", zorder=8)
             ax.text(e["centroid"][1], e["centroid"][0], str(i), color="white", fontsize=7,
