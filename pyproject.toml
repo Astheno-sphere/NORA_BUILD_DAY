@@ -36,8 +36,9 @@ research = ["simpy", "pyomo", "highspy", "pymc", "SALib", "optuna", "duckdb"]
 monitoring = ["mlflow", "opentelemetry-api"]
 bim = ["ifcopenshell", "rhino3dm"]
 spatialdb = ["psycopg[binary]"]
+viz = ["matplotlib>=3.8", "pyproj>=3.6", "geopandas>=0.14", "momepy>=0.8", "duckdb>=0.10", "shapely>=2.0"]
 dev = ["pytest>=8"]
-all = ["nbd[ml,energy,routing,mcp,dev,pbf]"]
+all = ["nbd[ml,energy,routing,mcp,dev,pbf,viz]"]
 
 [project.scripts]
 nbd = "nbd.cli:main"

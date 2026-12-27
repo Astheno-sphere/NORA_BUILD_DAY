@@ -1,0 +1,433 @@
+{
+ "place": "Averøy",
+ "kommune": 1554,
+ "fetched_utc": "2026-12-27T00:05:41.454160+00:00",
+ "verdict": "NO SALTING TRIGGER",
+ "conditions": {
+  "temp_c": 5.2,
+  "rh_pct": 89.7,
+  "wind_ms": 6.7,
+  "dew_c": 3.65,
+  "min24_c": 2.9,
+  "max24_c": 5.4,
+  "precip24_mm": 5.5
+ },
+ "triggers": [
+  {
+   "name": "Air temp <= +1C (pre-salt window)",
+   "value": "min24h 2.9C",
+   "hit": false
+  },
+  {
+   "name": "Air temp <= 0C (ice formation)",
+   "value": "now 5.2C",
+   "hit": false
+  },
+  {
+   "name": "Dew spread <= 1K (frost deposit)",
+   "value": "1.6K",
+   "hit": false
+  },
+  {
+   "name": "Precipitation 24h > 0 (wash-off)",
+   "value": "5.5 mm",
+   "hit": true
+  },
+  {
+   "name": "Humidity >= 90% (damp surface)",
+   "value": "89.7%",
+   "hit": false
+  },
+  {
+   "name": "Wind >= 10 m/s (blow-off/drift)",
+   "value": "6.7 m/s",
+   "hit": false
+  },
+  {
+   "name": "Bridge decks in top routes",
+   "value": "8 bridges",
+   "hit": true
+  },
+  {
+   "name": "Road-surface temp (DATEX)",
+   "value": "NOT FETCHED",
+   "hit": null
+  }
+ ],
+ "params": [
+  {
+   "name": "OSM road graph per-edge",
+   "status": "FETCHED",
+   "detail": "4657 edges joined"
+  },
+  {
+   "name": "OSM buildings + height/levels",
+   "status": "FETCHED",
+   "detail": "13956 bldg, 16 h-tag, 1629 levels"
+  },
+  {
+   "name": "OSM water/landuse/coast/labels",
+   "status": "FETCHED",
+   "detail": "256 water, 966 landuse, 91 places"
+  },
+  {
+   "name": "NVDB 540 AADT / heavy %",
+   "status": "FETCHED",
+   "detail": "30/30 matched per edge"
+  },
+  {
+   "name": "NVDB 570 accidents + winter",
+   "status": "FETCHED",
+   "detail": "369/408 matched per edge"
+  },
+  {
+   "name": "NVDB 60 bridges / 581 tunnels",
+   "status": "FETCHED",
+   "detail": "37/46 bridges, 0 tunnels"
+  },
+  {
+   "name": "NVDB 105 speed limit",
+   "status": "FETCHED",
+   "detail": "1573/1757 matched"
+  },
+  {
+   "name": "MET air T/RH/wind/precip 24h",
+   "status": "FETCHED",
+   "detail": "5.2C RH90% min2.9C"
+  },
+  {
+   "name": "Dew point / frost spread (derived)",
+   "status": "DERIVED",
+   "detail": "dew 3.6C spread 1.6K"
+  },
+  {
+   "name": "Kartverket DTM1 height",
+   "status": "PARTIAL",
+   "detail": "top-40 edge centroids only"
+  },
+  {
+   "name": "Trafikkdata points",
+   "status": "PARTIAL",
+   "detail": "33 locations, no hourly volumes"
+  },
+  {
+   "name": "DATEX road-surface T / friction",
+   "status": "MISSING",
+   "detail": "account needed - dispatch truth"
+  },
+  {
+   "name": "Frost history / ERA5 backtest",
+   "status": "MISSING",
+   "detail": "key absent in env"
+  },
+  {
+   "name": "Manual R610 dose floor/clauses",
+   "status": "MISSING",
+   "detail": "repo A20/B15/C10 synthetic only"
+  },
+  {
+   "name": "Residual salt / brine / plough",
+   "status": "MISSING",
+   "detail": "no measured residual"
+  },
+  {
+   "name": "ELRAPP event ledger / costs",
+   "status": "MISSING",
+   "detail": "pilot-gated, not public"
+  },
+  {
+   "name": "Fleet/depot/hopper/shift",
+   "status": "MISSING",
+   "detail": "winter_lab defaults only"
+  },
+  {
+   "name": "Graph routing / forbidden turns",
+   "status": "PARTIAL",
+   "detail": "edges kept, no route solver run"
+  }
+ ],
+ "stats": {
+  "buildings": 13956,
+  "height_tag": 16,
+  "levels_est": 1629,
+  "unknown_h": 12311,
+  "max_h_m": 27.0,
+  "water": 256,
+  "landuse": 966,
+  "coastline_ways": 1221,
+  "places": 91,
+  "road_edges": 4657
+ },
+ "top_edges": [
+  {
+   "osm_id": 23453869,
+   "highway": "primary",
+   "ref": "64",
+   "name": "Averøyveien",
+   "surface": "asphalt",
+   "lanes": null,
+   "maxspeed_osm": "60",
+   "bridge_osm": null,
+   "tunnel_osm": null,
+   "oneway": null,
+   "length_m": 3251.8,
+   "centroid": [
+    63.0728165055944,
+    7.649898156643357
+   ],
+   "aadt_max": 3600,
+   "aadt_heavy_pct": 12,
+   "accidents": 31,
+   "acc_winter": 17,
+   "bridges_nvdb": 1,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 60,
+   "nvdb_refs": {
+    "F6086": 2,
+    "F64": 65,
+    "K4010": 1,
+    "P99500": 1,
+    "P99406": 1,
+    "P5018": 1,
+    "P98786": 1,
+    "K5003": 1,
+    "K4301": 1,
+    "K65": 1,
+    "K5001": 1,
+    "K4007": 1,
+    "P4301": 1,
+    "P98618": 1
+   },
+   "height_m": 44.41,
+   "trafikkdata_pts": 0,
+   "score": 85.8
+  },
+  {
+   "osm_id": 23453872,
+   "highway": "primary",
+   "ref": "64",
+   "name": "Bådalsveien",
+   "surface": "asphalt",
+   "lanes": null,
+   "maxspeed_osm": "80",
+   "bridge_osm": null,
+   "tunnel_osm": null,
+   "oneway": null,
+   "length_m": 3568.5,
+   "centroid": [
+    63.03461613033175,
+    7.607850684834123
+   ],
+   "aadt_max": 3070,
+   "aadt_heavy_pct": 9,
+   "accidents": 27,
+   "acc_winter": 11,
+   "bridges_nvdb": 2,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 80,
+   "nvdb_refs": {
+    "F64": 60,
+    "P4302": 12,
+    "P3011": 1,
+    "P99946": 1
+   },
+   "height_m": 47.41,
+   "trafikkdata_pts": 1,
+   "score": 84.7
+  },
+  {
+   "osm_id": 23453633,
+   "highway": "primary",
+   "ref": "64",
+   "name": "Averøyveien",
+   "surface": "asphalt",
+   "lanes": null,
+   "maxspeed_osm": "80",
+   "bridge_osm": null,
+   "tunnel_osm": null,
+   "oneway": null,
+   "length_m": 2448.3,
+   "centroid": [
+    63.090958965333336,
+    7.641378224
+   ],
+   "aadt_max": 3600,
+   "aadt_heavy_pct": 12,
+   "accidents": 2,
+   "acc_winter": 0,
+   "bridges_nvdb": 3,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 80,
+   "nvdb_refs": {
+    "F64": 33,
+    "P98479": 1
+   },
+   "height_m": 24.4,
+   "trafikkdata_pts": 0,
+   "score": 77.3
+  },
+  {
+   "osm_id": 23453642,
+   "highway": "primary",
+   "ref": "64",
+   "name": "Atlanterhavstunnelen",
+   "surface": "asphalt",
+   "lanes": "3",
+   "maxspeed_osm": "80",
+   "bridge_osm": null,
+   "tunnel_osm": "yes",
+   "oneway": null,
+   "length_m": 2513.3,
+   "centroid": [
+    63.11523770645161,
+    7.645099106451613
+   ],
+   "aadt_max": 3920,
+   "aadt_heavy_pct": 8,
+   "accidents": 1,
+   "acc_winter": 1,
+   "bridges_nvdb": 1,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 80,
+   "nvdb_refs": {
+    "F64": 12
+   },
+   "height_m": -12.7,
+   "trafikkdata_pts": 0,
+   "score": 71.5
+  },
+  {
+   "osm_id": 23483767,
+   "highway": "primary",
+   "ref": "64",
+   "name": "Kårvågveien",
+   "surface": "asphalt",
+   "lanes": null,
+   "maxspeed_osm": "80",
+   "bridge_osm": null,
+   "tunnel_osm": null,
+   "oneway": null,
+   "length_m": 2430.8,
+   "centroid": [
+    63.018217101587304,
+    7.493370242857143
+   ],
+   "aadt_max": 2900,
+   "aadt_heavy_pct": 11,
+   "accidents": 19,
+   "acc_winter": 12,
+   "bridges_nvdb": 0,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 80,
+   "nvdb_refs": {
+    "F6078": 2,
+    "F64": 39,
+    "P3008": 2,
+    "P99568": 1,
+    "P3014": 1
+   },
+   "height_m": 54.67,
+   "trafikkdata_pts": 0,
+   "score": 70.0
+  },
+  {
+   "osm_id": 23453871,
+   "highway": "primary",
+   "ref": "64",
+   "name": "Averøyveien",
+   "surface": "asphalt",
+   "lanes": null,
+   "maxspeed_osm": "40",
+   "bridge_osm": null,
+   "tunnel_osm": null,
+   "oneway": null,
+   "length_m": 803.6,
+   "centroid": [
+    63.053894080263156,
+    7.63321045
+   ],
+   "aadt_max": 3300,
+   "aadt_heavy_pct": 12,
+   "accidents": 17,
+   "acc_winter": 8,
+   "bridges_nvdb": 1,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 50,
+   "nvdb_refs": {
+    "F64": 21,
+    "K4205": 1,
+    "K4103": 1,
+    "K4104": 1
+   },
+   "height_m": 19.36,
+   "trafikkdata_pts": 0,
+   "score": 68.2
+  },
+  {
+   "osm_id": 714453278,
+   "highway": "primary",
+   "ref": "64",
+   "name": "Atlanterhavstunnelen",
+   "surface": "asphalt",
+   "lanes": "3",
+   "maxspeed_osm": "80",
+   "bridge_osm": null,
+   "tunnel_osm": "yes",
+   "oneway": null,
+   "length_m": 1679.2,
+   "centroid": [
+    63.128717675,
+    7.703448154166666
+   ],
+   "aadt_max": 3920,
+   "aadt_heavy_pct": 8,
+   "accidents": 0,
+   "acc_winter": 0,
+   "bridges_nvdb": 0,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 80,
+   "nvdb_refs": {
+    "F64": 11
+   },
+   "height_m": 11.84,
+   "trafikkdata_pts": 0,
+   "score": 65.6
+  },
+  {
+   "osm_id": 681895688,
+   "highway": "primary",
+   "ref": "64",
+   "name": "Bådalsveien",
+   "surface": "asphalt",
+   "lanes": null,
+   "maxspeed_osm": "60",
+   "bridge_osm": null,
+   "tunnel_osm": null,
+   "oneway": null,
+   "length_m": 965.1,
+   "centroid": [
+    63.04822165833333,
+    7.620427451388888
+   ],
+   "aadt_max": 3070,
+   "aadt_heavy_pct": 9,
+   "accidents": 16,
+   "acc_winter": 3,
+   "bridges_nvdb": 0,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 80,
+   "nvdb_refs": {
+    "F64": 25,
+    "P99097": 1
+   },
+   "height_m": 38.86,
+   "trafikkdata_pts": 0,
+   "score": 65.5
+  }
+ ],
+ "provenance": {
+  "OSM": "cache /tmp (fetched this session) ODbL",
+  "MET": "api.met.no compact CC BY 4.0",
+  "edges": "averoy-scientific-gis-2026-12-27.geojson (NVDB join)"
+ }
+}

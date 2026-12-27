@@ -1,0 +1,538 @@
+{
+ "place": "Oslo (central bbox)",
+ "kommune": "0301",
+ "centre": [
+  59.9139,
+  10.7522
+ ],
+ "bbox": [
+  59.86,
+  10.62,
+  59.98,
+  10.9
+ ],
+ "fetched_utc": "2026-12-27T00:32:03.719521+00:00",
+ "verdict": "NO SALTING TRIGGER",
+ "conditions": {
+  "temp_c": 8.0,
+  "rh_pct": 94.6,
+  "wind_ms": 7.4,
+  "dew_c": 7.19,
+  "min24_c": 2.5,
+  "max24_c": 8.0,
+  "precip24_mm": 5.2
+ },
+ "triggers": [
+  {
+   "name": "Air temp <= +1C (pre-salt window)",
+   "value": "min24h 2.5C",
+   "hit": false
+  },
+  {
+   "name": "Air temp <= 0C (ice formation)",
+   "value": "now 8.0C",
+   "hit": false
+  },
+  {
+   "name": "Dew spread <= 1K (frost deposit)",
+   "value": "0.8K",
+   "hit": true
+  },
+  {
+   "name": "Precipitation 24h > 0 (wash-off)",
+   "value": "5.2 mm",
+   "hit": true
+  },
+  {
+   "name": "Humidity >= 90% (damp surface)",
+   "value": "94.6%",
+   "hit": true
+  },
+  {
+   "name": "Wind >= 10 m/s (blow-off/drift)",
+   "value": "7.4 m/s",
+   "hit": false
+  },
+  {
+   "name": "Bridge decks in top routes",
+   "value": "16 bridges",
+   "hit": true
+  },
+  {
+   "name": "Road-surface temp (DATEX)",
+   "value": "NOT FETCHED",
+   "hit": null
+  }
+ ],
+ "params": [
+  {
+   "name": "OSM road graph per-edge",
+   "status": "FETCHED",
+   "detail": "34900 edges joined"
+  },
+  {
+   "name": "OSM buildings + height/levels",
+   "status": "FETCHED",
+   "detail": "109910 bldg 1279h 22640lv"
+  },
+  {
+   "name": "OSM water/landuse/coast/labels",
+   "status": "FETCHED",
+   "detail": "287 water, 9841 landuse, 478 places"
+  },
+  {
+   "name": "NVDB 540 AADT / heavy %",
+   "status": "FETCHED",
+   "detail": "6039/6039 matched"
+  },
+  {
+   "name": "NVDB 570 accidents + winter",
+   "status": "FETCHED",
+   "detail": "21754/22658 matched"
+  },
+  {
+   "name": "NVDB 60 bridges / 581 tunnels",
+   "status": "FETCHED",
+   "detail": "615/616 br, 15/15 tun"
+  },
+  {
+   "name": "NVDB 105 speed limit",
+   "status": "FETCHED",
+   "detail": "35367/35416 matched"
+  },
+  {
+   "name": "MET air T/RH/wind/precip 24h",
+   "status": "FETCHED",
+   "detail": "8.0C RH95% min2.5C"
+  },
+  {
+   "name": "Dew point / frost spread (derived)",
+   "status": "DERIVED",
+   "detail": "dew 7.2C spread 0.8K"
+  },
+  {
+   "name": "Kartverket DTM1 height",
+   "status": "PARTIAL",
+   "detail": "top-40 centroids 40/40"
+  },
+  {
+   "name": "Trafikkdata points",
+   "status": "PARTIAL",
+   "detail": "243 locations, no hourly volumes"
+  },
+  {
+   "name": "DATEX road-surface T / friction",
+   "status": "MISSING",
+   "detail": "account needed - dispatch truth"
+  },
+  {
+   "name": "Frost history / ERA5 backtest",
+   "status": "MISSING",
+   "detail": "key absent in env"
+  },
+  {
+   "name": "Manual R610 dose floor/clauses",
+   "status": "MISSING",
+   "detail": "repo A20/B15/C10 synthetic only"
+  },
+  {
+   "name": "Residual salt / brine / plough",
+   "status": "MISSING",
+   "detail": "no measured residual"
+  },
+  {
+   "name": "ELRAPP event ledger / costs",
+   "status": "MISSING",
+   "detail": "pilot-gated, not public"
+  },
+  {
+   "name": "Fleet/depot/hopper/shift",
+   "status": "MISSING",
+   "detail": "winter_lab defaults only"
+  },
+  {
+   "name": "Graph routing / forbidden turns",
+   "status": "PARTIAL",
+   "detail": "edges kept, no route solver run"
+  }
+ ],
+ "stats": {
+  "buildings": 109910,
+  "height_tag": 1279,
+  "levels_est": 22640,
+  "unknown_h": 85991,
+  "max_h_m": 117.0,
+  "water": 287,
+  "landuse": 9841,
+  "coastline_ways": 164,
+  "places": 478,
+  "road_edges": 34900
+ },
+ "join_stats": {
+  "aadt": {
+   "objects": 6039,
+   "matched_objects": 6039,
+   "unmatched_or_outside_bbox": 0,
+   "sample_points": 13921
+  },
+  "accidents": {
+   "objects": 22658,
+   "matched_objects": 21754,
+   "unmatched_or_outside_bbox": 904,
+   "sample_points": 21754
+  },
+  "bridges": {
+   "objects": 616,
+   "matched_objects": 615,
+   "unmatched_or_outside_bbox": 1,
+   "sample_points": 616
+  },
+  "tunnels": {
+   "objects": 15,
+   "matched_objects": 15,
+   "unmatched_or_outside_bbox": 0,
+   "sample_points": 15
+  },
+  "speed": {
+   "objects": 35416,
+   "matched_objects": 35367,
+   "unmatched_or_outside_bbox": 49,
+   "sample_points": 73987
+  }
+ },
+ "top_edges": [
+  {
+   "osm_id": 225825920,
+   "highway": "trunk",
+   "ref": "E 18",
+   "name": null,
+   "surface": "asphalt",
+   "lanes": "3",
+   "maxspeed_osm": "80",
+   "bridge_osm": null,
+   "tunnel_osm": null,
+   "oneway": "yes",
+   "length_m": 592.6,
+   "centroid": [
+    59.91769131666667,
+    10.661811222222221
+   ],
+   "aadt_max": 80600,
+   "aadt_heavy_pct": 11,
+   "accidents": 45,
+   "acc_winter": 15,
+   "bridges_nvdb": 3,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 80,
+   "nvdb_refs": {
+    "E18": 57,
+    "K11290": 2
+   },
+   "height_m": 3.04,
+   "trafikkdata_pts": 0,
+   "score": 75.9
+  },
+  {
+   "osm_id": 9702041,
+   "highway": "trunk",
+   "ref": "150;Ring 3",
+   "name": "Storoveien",
+   "surface": "asphalt",
+   "lanes": "2",
+   "maxspeed_osm": "70",
+   "bridge_osm": null,
+   "tunnel_osm": null,
+   "oneway": "yes",
+   "length_m": 300.7,
+   "centroid": [
+    59.93750536153846,
+    10.7852435
+   ],
+   "aadt_max": 53200,
+   "aadt_heavy_pct": 7,
+   "accidents": 75,
+   "acc_winter": 22,
+   "bridges_nvdb": 7,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 70,
+   "nvdb_refs": {
+    "R150": 101,
+    "R4": 2,
+    "P17749": 5,
+    "P94032": 2
+   },
+   "height_m": 106.99,
+   "trafikkdata_pts": 0,
+   "score": 72.9
+  },
+  {
+   "osm_id": 363245224,
+   "highway": "motorway",
+   "ref": "E 6",
+   "name": null,
+   "surface": "asphalt",
+   "lanes": "4",
+   "maxspeed_osm": "80",
+   "bridge_osm": null,
+   "tunnel_osm": null,
+   "oneway": "yes",
+   "length_m": 685.6,
+   "centroid": [
+    59.93290458888888,
+    10.872736538888889
+   ],
+   "aadt_max": 110000,
+   "aadt_heavy_pct": 9,
+   "accidents": 27,
+   "acc_winter": 13,
+   "bridges_nvdb": 1,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 80,
+   "nvdb_refs": {
+    "E6": 34
+   },
+   "height_m": 123.31,
+   "trafikkdata_pts": 0,
+   "score": 72.8
+  },
+  {
+   "osm_id": 242364776,
+   "highway": "trunk",
+   "ref": "E 6",
+   "name": "Europaveien",
+   "surface": "asphalt",
+   "lanes": "2",
+   "maxspeed_osm": "80",
+   "bridge_osm": null,
+   "tunnel_osm": null,
+   "oneway": "yes",
+   "length_m": 860.4,
+   "centroid": [
+    59.87822166176471,
+    10.819789685294117
+   ],
+   "aadt_max": 72000,
+   "aadt_heavy_pct": 12,
+   "accidents": 42,
+   "acc_winter": 15,
+   "bridges_nvdb": 2,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 80,
+   "nvdb_refs": {
+    "E6": 66
+   },
+   "height_m": 115.75,
+   "trafikkdata_pts": 0,
+   "score": 69.4
+  },
+  {
+   "osm_id": 34747849,
+   "highway": "trunk",
+   "ref": "150;Ring 3",
+   "name": "Viggo Hansteens vei",
+   "surface": "asphalt",
+   "lanes": "2",
+   "maxspeed_osm": "70",
+   "bridge_osm": null,
+   "tunnel_osm": null,
+   "oneway": "yes",
+   "length_m": 1052.5,
+   "centroid": [
+    59.94550425961539,
+    10.707128788461539
+   ],
+   "aadt_max": 62000,
+   "aadt_heavy_pct": 7,
+   "accidents": 48,
+   "acc_winter": 23,
+   "bridges_nvdb": 2,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 70,
+   "nvdb_refs": {
+    "R150": 65,
+    "K89621": 1,
+    "P16553": 1
+   },
+   "height_m": 98.77,
+   "trafikkdata_pts": 3,
+   "score": 67.5
+  },
+  {
+   "osm_id": 355756510,
+   "highway": "motorway",
+   "ref": "E 6",
+   "name": null,
+   "surface": "asphalt",
+   "lanes": "4",
+   "maxspeed_osm": "80",
+   "bridge_osm": null,
+   "tunnel_osm": null,
+   "oneway": "yes",
+   "length_m": 337.9,
+   "centroid": [
+    59.923587476923075,
+    10.838743161538462
+   ],
+   "aadt_max": 105900,
+   "aadt_heavy_pct": 11,
+   "accidents": 30,
+   "acc_winter": 14,
+   "bridges_nvdb": 0,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 80,
+   "nvdb_refs": {
+    "E6": 39,
+    "K10879": 1
+   },
+   "height_m": 86.35,
+   "trafikkdata_pts": 0,
+   "score": 66.9
+  },
+  {
+   "osm_id": 355756524,
+   "highway": "motorway",
+   "ref": "E 6",
+   "name": null,
+   "surface": "asphalt",
+   "lanes": "4",
+   "maxspeed_osm": "80",
+   "bridge_osm": null,
+   "tunnel_osm": null,
+   "oneway": "yes",
+   "length_m": 205.7,
+   "centroid": [
+    59.924167880000006,
+    10.84457759
+   ],
+   "aadt_max": 104000,
+   "aadt_heavy_pct": 12,
+   "accidents": 31,
+   "acc_winter": 11,
+   "bridges_nvdb": 0,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 80,
+   "nvdb_refs": {
+    "E6": 32,
+    "E18": 1
+   },
+   "height_m": 89.15,
+   "trafikkdata_pts": 0,
+   "score": 66.1
+  },
+  {
+   "osm_id": 4303745,
+   "highway": "motorway",
+   "ref": "E 6",
+   "name": null,
+   "surface": "asphalt",
+   "lanes": "4",
+   "maxspeed_osm": "80",
+   "bridge_osm": null,
+   "tunnel_osm": null,
+   "oneway": "yes",
+   "length_m": 227.7,
+   "centroid": [
+    59.93959520909091,
+    10.901621181818182
+   ],
+   "aadt_max": 102800,
+   "aadt_heavy_pct": 5,
+   "accidents": 12,
+   "acc_winter": 6,
+   "bridges_nvdb": 1,
+   "tunnels_nvdb": 0,
+   "speed_nvdb": 90,
+   "nvdb_refs": {
+    "K11606": 4,
+    "K17773": 4,
+    "K13622": 8,
+    "E6": 11,
+    "K12321": 2,
+    "P11606": 1,
+    "P17773": 11,
+    "P17308": 4,
+    "K17308": 2
+   },
+   "height_m": 161.66,
+   "trafikkdata_pts": 0,
+   "score": 65.8
+  }
+ ],
+ "score_formula": "100*(0.35 AADT/max + 0.20 accidents/max + 0.15 class + 0.12 bridge/tunnel(cap3)/3 + 0.10 speed/90 + 0.08 length(cap2km)) readiness NOT dispatch",
+ "provenance": {
+  "NVDB 540": {
+   "endpoint": "nvdbapiles.atlas.vegvesen.no/.../vegobjekter/540?kommune=0301",
+   "status": 200,
+   "pages": 9,
+   "rows": 6039,
+   "fetched": "2026-12-27T00:32:03.719521+00:00",
+   "licence": "NLOD (Statens vegvesen)",
+   "note": "kommune 0301 + kartutsnitt UTM33 central-Oslo bbox; complete pagination (no cap hit = pages<80)"
+  },
+  "NVDB 570": {
+   "endpoint": "nvdbapiles.atlas.vegvesen.no/.../vegobjekter/570?kommune=0301",
+   "status": 200,
+   "pages": 30,
+   "rows": 22658,
+   "fetched": "2026-12-27T00:32:03.719521+00:00",
+   "licence": "NLOD (Statens vegvesen)",
+   "note": "kommune 0301 + kartutsnitt UTM33 central-Oslo bbox; complete pagination (no cap hit = pages<80)"
+  },
+  "NVDB 60": {
+   "endpoint": "nvdbapiles.atlas.vegvesen.no/.../vegobjekter/60?kommune=0301",
+   "status": 200,
+   "pages": 2,
+   "rows": 616,
+   "fetched": "2026-12-27T00:32:03.719521+00:00",
+   "licence": "NLOD (Statens vegvesen)",
+   "note": "kommune 0301 + kartutsnitt UTM33 central-Oslo bbox; complete pagination (no cap hit = pages<80)"
+  },
+  "NVDB 581": {
+   "endpoint": "nvdbapiles.atlas.vegvesen.no/.../vegobjekter/581?kommune=0301",
+   "status": 200,
+   "pages": 2,
+   "rows": 15,
+   "fetched": "2026-12-27T00:32:03.719521+00:00",
+   "licence": "NLOD (Statens vegvesen)",
+   "note": "kommune 0301 + kartutsnitt UTM33 central-Oslo bbox; complete pagination (no cap hit = pages<80)"
+  },
+  "NVDB 105": {
+   "endpoint": "nvdbapiles.atlas.vegvesen.no/.../vegobjekter/105?kommune=0301",
+   "status": 200,
+   "pages": 46,
+   "rows": 35416,
+   "fetched": "2026-12-27T00:32:03.719521+00:00",
+   "licence": "NLOD (Statens vegvesen)",
+   "note": "kommune 0301 + kartutsnitt UTM33 central-Oslo bbox; complete pagination (no cap hit = pages<80)"
+  },
+  "Trafikkdata": {
+   "endpoint": "trafikkdata-api.atlas.vegvesen.no (GraphQL) countyNumbers:[3]",
+   "status": 200,
+   "fetched": "2026-12-27T00:32:03.719521+00:00",
+   "licence": "NLOD (Statens vegvesen)",
+   "note": "point locations joined; hourly volumes NOT fetched"
+  },
+  "Kartverket høydedata DTM1": {
+   "endpoint": "ws.geonorge.no/hoydedata/v1/punkt",
+   "fetched": "2026-12-27T00:32:03.719521+00:00",
+   "licence": "CC BY 4.0 (Kartverket/Geonorge)",
+   "note": "top-40 centroids, 40/40 returned"
+  },
+  "OSM Overpass": {
+   "endpoint": "overpass-api.de/api/interpreter",
+   "bbox": [
+    59.86,
+    10.62,
+    59.98,
+    10.9
+   ],
+   "layers_fetched": "2026-12-27T00:18:05.120418+00:00",
+   "roads_fetched": "2026-12-27T00:18:05.120418+00:00",
+   "licence": "ODbL © OpenStreetMap contributors"
+  },
+  "Frost / DATEX / ELRAPP": {
+   "status": "NOT FETCHED — key/account/pilot-gated",
+   "note": "road-surface temp, friction, residual, ledger absent; readiness NOT dispatch"
+  }
+ }
+}

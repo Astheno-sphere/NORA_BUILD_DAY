@@ -152,6 +152,18 @@ If `NBD_TOKEN` is set, supply its value in the `X-NBD-Token` header for POST req
 
 For an MCP client, configure the installed `nbd-mcp` executable as a local stdio server with this checkout as its working directory. Start with `list_sources`, `run_workflow`, `get_run`, `compare_runs` and `explain_kpi`. Use `nbd capabilities --executable` to distinguish implemented discovery connectors from catalogue candidates.
 
+## Telemetry / Abhinav visuals
+
+Identity-locked GIS salting-readiness plates (Averoy base, Oslo and Bodo
+in both telemetry and Abhinav poster grades) live separately from the
+gated workflows: see [examples/telemetry](examples/telemetry/README.md),
+the [identity lock](docs/TELEMETRY-GIS-IDENTITY-LOCK.md) and the
+[playbook prompt](docs/NORA-PLAYBOOK-PROMPT.md) for reproducing them on
+another machine or with another LLM/agent. Install with
+`python -m pip install -e ".[viz]"`. Readiness order, not dispatch;
+unwired sources (DATEX, Frost, R610, residual, ELRAPP) are labelled
+missing on every plate.
+
 ## Contribute a workflow
 
 1. Define the decision, owner, baseline and metric units in [problems](problems/).
