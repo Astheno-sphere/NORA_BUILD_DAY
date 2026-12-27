@@ -442,63 +442,30 @@ a local `/tmp` path — so Kristiansund both-grades is not yet reproducible
 from git+prompt alone until those are pushed and places.json gains
 Kristiansund. Live APIs = same method, numbers differ by fetch time.
 
-## 16. QGIS the easy way + param table template (other-AI proof)
+## 16. Inner roads/lanes + what to type for cities (v3, 2026-12-27)
+Do NOT think main roads only. Fetch/score/render/table inner roads and
+lanes (residential/service/living_street/unclassified/track = inner_vehicle;
+pedestrian/footway/path/cycleway/steps = inner_pedestrian, streeing
+candidates, never vehicle VRP). Identity v3 in
+docs/TELEMETRY-GIS-IDENTITY-LOCK.md. Solver 45 main + 15 inner-vehicle.
+Whipster FAIL if inner lanes absent, buried, or unscored.
 
-QGIS is NOT required to produce data. GeoJSON *is* QGIS data.
-Never stop because QGIS/geopandas/momepy is missing. Use tiers:
-
+### What to type (copy-paste per city; any Norwegian place same shape)
 ```bash
-# Tier 0, no installs, always works (stdlib only):
-python qgis_easy.py <place>.geojson out/<place>-qgis
-# -> building.geojson, road_edge.geojson, ... + OPEN-IN-QGIS.txt
-# Open: drag the .geojson files onto QGIS. Style road_edge by
-# 'score' (graduated), building by 'height_source' (categorized).
-# No QGIS at all? geojson.io or kepler.gl in browser, same files.
-# Tier 1/2 optional, only if easy: pip install geopandas momepy
-# same command then also writes <place>.gpkg + buildings-momepy.csv
+git clone --branch build/telemetry-engine https://github.com/Astheno-sphere/NORA_BUILD_DAY.git
+cd NORA_BUILD_DAY && python -m venv .venv && source .venv/bin/activate
+python -m pip install -e ".[viz,routing]"
+cd examples/telemetry
+python reproduce_place.py --place Alesund      --kommune 1507 --centre 62.4722,6.1495 --bbox 62.44,6.10,62.50,6.26 --out out/alesund
+python reproduce_place.py --place Molde        --kommune 1506 --centre 62.7375,7.1591 --bbox 62.71,7.08,62.77,7.26 --out out/molde
+python reproduce_place.py --place Kristiansund --kommune 1505 --centre 63.1103,7.7280 --bbox 63.06,7.62,63.16,7.85 --out out/kristiansund
+python reproduce_place.py --place Averoy       --kommune 1554 --centre 63.0532,7.6319 --bbox 63.00,7.38,63.165,7.76 --out out/averoy
+python reproduce_place.py --place Oslo         --kommune 0301 --centre 59.9139,10.7522 --bbox 59.86,10.62,59.98,10.90 --out out/oslo
+python reproduce_place.py --place Bodo         --kommune 1804 --centre 67.2804,14.4049 --bbox 67.25,14.30,67.31,14.52 --out out/bodo
+# ANY other city: --place <Name> --kommune <4-digit> --centre <lat,lon> --bbox <S,W,N,E central ~0.06x0.16deg>
 ```
-
-Rules: tier reached is printed on the plate (`QGIS: GeoJSON` /
-`QGIS: GPKG` / `momepy: ran|PARTIAL`). A .qgs project file is a
-bonus, never a gate. PostGIS likewise: SQL file = PARTIAL until run.
-
-### Param table: copy this, fill counts, delete nothing
-
-Status words in full: FETCHED / DERIVED / PARTIAL / MISSING / NOT RUN.
-One row per param, exactly these 20 rows, same order every place.
-`n` = matched/total. If you did not fetch it, MISSING + why. Empty
-cell = whipster FAIL.
-
-| # | Param | Status | n | Source |
-|---|-------|--------|---|--------|
-| 1 | OSM road graph incl. inner lanes | FETCHED | edges | Overpass ODbL |
-| 2 | OSM buildings + height_source | FETCHED | h-known/total | Overpass |
-| 3 | OSM water/landuse/coastline | FETCHED | ways | Overpass |
-| 4 | NVDB 540 AADT | FETCHED | matched/total | NVDB NLOD |
-| 5 | NVDB 570 accidents (+winter) | FETCHED | matched/total | NVDB |
-| 6 | NVDB 60 bridges | FETCHED | matched/total | NVDB |
-| 7 | NVDB 581 tunnels | FETCHED | matched/total | NVDB |
-| 8 | NVDB 105 speed | FETCHED | matched/total | NVDB |
-| 9 | MET temp/RH/wind/precip 24h | FETCHED | fetched UTC | MET CC BY |
-| 10 | Dew point + spread | DERIVED | formula shown | Magnus |
-| 11 | Kartverket DTM height | PARTIAL | top-40 edges | Kartverket |
-| 12 | Trafikkdata points/hourly | PARTIAL | pts, hourly? | Trafikkdata |
-| 13 | QGIS layers (tier reached) | FETCHED | tier 0/1 | qgis_easy.py |
-| 14 | momepy morphometrics | PARTIAL | buildings or skip | momepy |
-| 15 | Panels 05-08 policy/surface/fleet/mass | PARTIAL | RUN_ID or NOT RUN | winter_lab |
-| 16 | Solver routing scenario | PARTIAL | km, NOK, unverified | OR-Tools |
-| 17 | DATEX road-surface temp/friction | MISSING | free account needed | DATEX II |
-| 18 | Frost/ERA5 history | MISSING | key needed | Frost |
-| 19 | R610 dose floors/clauses | MISSING | manual not wired | R610 |
-| 20 | Residual salt / ELRAPP / real fleet | MISSING | pilot-gated | Vegvesen |
-
-Render tip for matplotlib: `ax.table(cellText=rows, colLabels=[...],
-loc='center')` with monospace 6-7pt, or draw text lines with fixed
-column x-positions. Never shrink below readable; split 20 rows into
-two 10-row blocks side by side if tight.
-
-## 17. TWO-IMAGE SYSTEM — LOCKED (2026-12-27)
-Every place ALWAYS produces exactly two images from same data.json:
-- IMAGE 1 `<place>-telemetry.png` / `<place>-abhinav.png`: visual map, GIS/OSM, buildings/heights, inner roads+lanes, score roads, inset, triggers, top edges.
-- IMAGE 2 `<place>-telemetry-depth.png`: complete telemetry data depth like Oslo plate — header/verdict, 01 conditions+triggers, 02 exhaustive params FETCHED/DERIVED/PARTIAL/MISSING/NOT RUN, 03 per-OSM-edge ranking table, 04 solver baseline vs optimised, 05 evidence/provenance/licences/instructions. No empty solver cells, no clipped text, no empty bottom half. Absence = whipster FAIL.
-City typing: `python examples/telemetry/reproduce_place.py --place Kristiansund --kommune 1505 --centre 63.1103,7.728 --bbox 63.06,7.62,63.16,7.85 --out out/kristiansund`
+Prompt to feed your AI: section 1 master prompt + "Use identity v3,
+include inner roads/lanes with inner_score, solver 45+15, both telemetry
+and Abhinav grades, exhaustive params, whipster before claiming PASS."
+Live APIs: same method, numbers differ by fetch time. Readiness/scenario,
+NOT dispatch; DATEX/Frost/R610/residual/ELRAPP labelled MISSING.

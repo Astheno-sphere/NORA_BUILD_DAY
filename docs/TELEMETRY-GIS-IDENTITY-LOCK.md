@@ -133,3 +133,22 @@ scale-bar length, label de-collide distances, road ref prefix in table
 
 ## v2 (2026-12-27) — panels 05-08 + GIS tools
 Panels 01-04 unchanged. Add 05 POLICY LAB, 06 SURFACE, 07 FLEET+ROUTE AUDIT, 08 MASS-BASELINE-EVIDENCE, header G0-G6/RUN_ID strip, QGIS/PostGIS/momepy panel. Exhaustive checklist: docs/EXHAUSTIVE-PARAMS-CHECKLIST.md. Abhinav: second policy/frontier poster, never cram. No lost features: buildings/heights, coastline, triggers, top edges, provenance remain.
+
+## V3 (2026-12-27) — Alesund fineness lock + inner roads/lanes
+Canonical fineness: Alesund fixed telemetry/Abhinav plates (score-coloured
+roads, no cyan route swamp; coastline flood-fill land/sea; water/landuse/
+coast/place labels; sentrum inset with building heights; aligned mono
+panels 01-04; 20-row exhaustive params; no clipped tables). Any coarser
+render = whipster FAIL.
+Inner roads/lanes are first-class, not main-road residue:
+- Fetch ALL highway classes incl. residential, living_street, service,
+  unclassified, track, pedestrian, footway, path, cycleway, steps, corridor.
+- lane_kind: main | inner_vehicle | inner_pedestrian on every edge/GeoJSON.
+- inner_score (own scale, AADT does not crush lanes): 30% accidents
+  (inner max) + 25% class + 20% length(cap 800m) + 15% bridge + 10%
+  speed(cap 50) vehicle / named exposure pedestrian.
+- Render order: pedestrian dotted violet, inner-vehicle by inner_score,
+  main on top by locked score. Panel 02 tables top main + top inner-vehicle
+  + top pedestrian lanes. by_highway_class counts/km in data JSON.
+- Solver service set 45 main + 15 inner-vehicle; pedestrian lanes are
+  streeing (gritting) candidates, NEVER in vehicle VRP, labelled as such.

@@ -7,8 +7,11 @@ One command, live keyless data only (OSM Overpass, NVDB, MET, Kartverket):
 
 Outputs in --out: <slug>-telemetry.png, <slug>-abhinav.png,
 <slug>-data.json (provenance+top edges+solver), <slug>.geojson (QGIS).
-Identity: docs/TELEMETRY-GIS-IDENTITY-LOCK.md + docs/NORA-PLAYBOOK-PROMPT.md
-sections 13-15. Readiness/scenario only, NOT dispatch. Missing data is
+Identity v3 (Alesund fineness lock): docs/TELEMETRY-GIS-IDENTITY-LOCK.md
+section V3 + docs/NORA-PLAYBOOK-PROMPT.md sections 13-16. Inner roads/lanes
+(residential/service/living_street/pedestrian/footway/path/cycleway/track)
+are fetched, scored (inner_score), rendered and tabled separately from main
+roads; pedestrian lanes are streeing (gritting) candidates, never vehicle VRP. Readiness/scenario only, NOT dispatch. Missing data is
 labelled MISSING, never invented; building height only from OSM
 height / building:levels x3m (labelled estimate), else unknown.
 Solver: OR-Tools VRP if installed, else nearest-neighbour, both labelled;
@@ -58,7 +61,9 @@ def main():
     a = ap.parse_args()
     LAT, LON = map(float, a.centre.split(","))
     BBOX = tuple(map(float, a.bbox.split(",")))          # S,W,N,E
-    VIEW = (BBOX[1], BBOX[3], BBOX[0], BBOX[2])         # x0,x1,y0,y1
+    # v3 fineness: view crops fetch bbox (less empty sea), fetch stays full bbox
+    _dx,_dy=(BBOX[3]-BBOX[1])*.06,(BBOX[2]-BBOX[0])*.18
+    VIEW = (BBOX[1]+_dx, BBOX[3]-_dx, BBOX[0]+_dy, BBOX[2]-_dy)
     slug = re.sub(r"[^a-z0-9]+", "-", a.place.lower()).strip("-")
     os.makedirs(a.out, exist_ok=True)
     prov = {}
@@ -94,7 +99,11 @@ def main():
             landuses.append({"geom": geom, "kind": t.get("landuse") or t.get("natural") or t.get("leisure")})
 
     KEEP = {"motorway","trunk","primary","secondary","tertiary","unclassified","residential",
-            "living_street","service","road","motorway_link","primary_link","secondary_link","tertiary_link"}
+            "living_street","service","road","motorway_link","primary_link","secondary_link","tertiary_link",
+            "pedestrian","footway","path","cycleway","track","steps","corridor"}
+    MAIN = {"motorway","trunk","primary","secondary","tertiary","motorway_link","primary_link","secondary_link","tertiary_link"}
+    INNER_VEHICLE = {"unclassified","residential","living_street","service","road","track"}
+    INNER_PED = {"pedestrian","footway","path","cycleway","steps","corridor"}
     edges = []
     for e in roads_osm["elements"]:
         t = e.get("tags", {}); hw = t.get("highway")
@@ -102,7 +111,8 @@ def main():
         geom = [(g["lat"], g["lon"]) for g in e.get("geometry", [])]
         if len(geom) < 2: continue
         edges.append({"osm_id": e["id"], "highway": hw, "ref": t.get("ref"), "name": t.get("name"),
-                      "bridge_osm": t.get("bridge"), "geom": geom,
+                      "bridge_osm": t.get("bridge"), "surface": t.get("surface"), "lanes": t.get("lanes"),
+                      "maxspeed_osm": t.get("maxspeed"), "geom": geom,
                       "length_m": round(sum(hav(geom[i], geom[i+1]) for i in range(len(geom)-1)), 1),
                       "centroid": [sum(p[0] for p in geom)/len(geom), sum(p[1] for p in geom)/len(geom)],
                       "aadt_max": 0, "accidents": 0, "acc_winter": 0, "bridges_nvdb": 0,
@@ -181,16 +191,33 @@ def main():
         join[label] = {"objects": len(objs), "matched": matched}
         print("join", label, join[label], flush=True)
 
-    classw = {"motorway":1,"trunk":1,"primary":1,"secondary":.85,"tertiary":.7,"unclassified":.5,"residential":.4,"service":.25}
+    classw = {"motorway":1,"trunk":1,"primary":1,"secondary":.85,"tertiary":.7,"unclassified":.55,"residential":.5,
+              "living_street":.45,"service":.35,"road":.4,"track":.25,"pedestrian":.5,"footway":.45,"path":.35,
+              "cycleway":.4,"steps":.3,"corridor":.3,"motorway_link":.9,"primary_link":.9,"secondary_link":.8,"tertiary_link":.65}
     maxa = max([e["aadt_max"] for e in edges]+[1]); maxacc = max([e["accidents"] for e in edges]+[1])
     for e in edges:
         e["score"] = round(100*(0.35*e["aadt_max"]/maxa + 0.20*e["accidents"]/maxacc
             + 0.15*classw.get(e["highway"], .4)
             + 0.12*min(e["bridges_nvdb"]+e["tunnels_nvdb"]+(1 if e["bridge_osm"] else 0), 3)/3
             + 0.10*(e["speed_nvdb"] or 0)/90 + 0.08*min(e["length_m"], 2000)/2000), 1)
+    # inner_score: inner roads/lanes judged on their own terms, not crushed by
+    # main-road AADT. Vehicle inner: accidents/class/length/speed/bridge.
+    # Pedestrian lanes: class/length/bridge + named-place exposure proxy (name present).
+    maxacc_i = max([e["accidents"] for e in edges if e["highway"] not in MAIN]+[1])
+    for e in edges:
+        ped = e["highway"] in INNER_PED
+        e["inner_score"] = round(100*(0.30*e["accidents"]/maxacc_i + 0.25*classw.get(e["highway"],.3)
+            + 0.20*min(e["length_m"],800)/800 + 0.15*min(e["bridges_nvdb"]+(1 if e["bridge_osm"] else 0),2)/2
+            + (0.10*(1 if e["name"] else .3) if ped else 0.10*min(e["speed_nvdb"] or 30,50)/50)),1) if e["highway"] not in MAIN else None
+        e["lane_kind"] = "main" if e["highway"] in MAIN else "inner_vehicle" if e["highway"] in INNER_VEHICLE else "inner_pedestrian"
+    by_class = {}
+    for e in edges:
+        c = by_class.setdefault(e["highway"], {"edges":0,"km":0.0}); c["edges"]+=1; c["km"]=round(c["km"]+e["length_m"]/1000,2)
     ranked = sorted([e for e in edges if e["aadt_max"] or e["accidents"]
                      or e["highway"] in ("motorway","trunk","primary","secondary")], key=lambda x: -x["score"])
     top = ranked[:8]
+    top_inner = sorted([e for e in edges if e["lane_kind"]=="inner_vehicle"], key=lambda x:-x["inner_score"])[:5]
+    top_ped = sorted([e for e in edges if e["lane_kind"]=="inner_pedestrian"], key=lambda x:-x["inner_score"])[:5]
     for e in ranked[:40]:  # Kartverket DTM1 top-40 centroids
         try:
             r = requests.get("https://ws.geonorge.no/hoydedata/v1/punkt", headers=H, timeout=30,
@@ -238,7 +265,10 @@ def main():
                 if w not in comp: comp[w] = cid; dq.append(w)
         cid += 1
     main_comp = Counter(comp.values()).most_common(1)[0][0]
-    sel = [e for e in ranked if comp[snap(tuple(e["centroid"]))] == main_comp][:60]
+    sel_main = [e for e in ranked if comp[snap(tuple(e["centroid"]))] == main_comp][:45]
+    sel_inner = [e for e in sorted([x for x in edges if x["lane_kind"]=="inner_vehicle"], key=lambda x:-x["inner_score"])
+                 if comp[snap(tuple(e["centroid"]))] == main_comp and e not in sel_main][:15]
+    sel = sel_main + sel_inner  # 45 main + 15 inner-vehicle; pedestrian lanes excluded from vehicle VRP
     nodes = [(LAT, LON)] + [tuple(e["centroid"]) for e in sel]
     snapped = [snap(p) for p in nodes]
     import heapq
@@ -309,7 +339,8 @@ def main():
               ("MET T/RH/wind/precip", "FETCHED", f"{T:.1f}C RH{RH:.0f}%"),
               ("Dew point derived", "DERIVED", f"{dew:.1f}C spread {T-dew:.1f}K"),
               ("Kartverket DTM1", "PARTIAL", "top-40 centroids"),
-              ("Solver routing", "SCENARIO", method),
+              ("Inner roads/lanes", "FETCHED", f"{sum(v['edges'] for k,v in by_class.items() if k not in MAIN)} edges res/serv/foot/path"),
+              ("Solver routing", "SCENARIO", method+" 45main+15inner"),
               ("DATEX surface T/friction", "MISSING", "account needed"),
               ("Frost/ERA5, R610, residual", "MISSING", "key/manual absent"),
               ("ELRAPP ledger, real fleet", "MISSING", "pilot-gated")]
@@ -363,9 +394,19 @@ def main():
         if bk: ax.add_collection(PatchCollection([MplPoly(b["geom"], closed=True) for b in bk if len(b["geom"]) > 2],
                 fc="#ffb454", ec="none", alpha=.9, zorder=5))
         def ramp(s): return "#f87171" if s >= 60 else "#ffb454" if s >= 40 else "#4ade80" if s >= 25 else "#5b7a8c"
-        segs = [[(p[1], p[0]) for p in e["geom"]] for e in edges]
-        ax.add_collection(LineCollection(segs, colors=[ramp(e["score"]) for e in edges],
-                                         linewidths=[1.6 if e["score"] >= 40 else .5 for e in edges], zorder=6))
+        # inner lanes first (visible, not buried under main): ped dotted violet, inner-vehicle by inner_score
+        ped = [e for e in edges if e["lane_kind"]=="inner_pedestrian"]
+        if ped: ax.add_collection(LineCollection([[(p[1],p[0]) for p in e["geom"]] for e in ped],
+                colors=["#c084fc" if (e["inner_score"] or 0)>=35 else "#7e6a9e" for e in ped],
+                linewidths=[.9 if (e["inner_score"] or 0)>=35 else .45 for e in ped], linestyles=":", zorder=6))
+        inn = [e for e in edges if e["lane_kind"]=="inner_vehicle"]
+        if inn: ax.add_collection(LineCollection([[(p[1],p[0]) for p in e["geom"]] for e in inn],
+                colors=[ramp(e["inner_score"] or 0) for e in inn],
+                linewidths=[1.1 if (e["inner_score"] or 0)>=40 else .6 for e in inn], zorder=6))
+        mn = [e for e in edges if e["lane_kind"]=="main"]
+        ax.add_collection(LineCollection([[(p[1],p[0]) for p in e["geom"]] for e in mn],
+                colors=[ramp(e["score"]) for e in mn],
+                linewidths=[1.8 if e["score"]>=40 else .8 for e in mn], zorder=7))
         for li in range(len(opt_r)-1):
             src, dst = snapped[opt_r[li]], snapped[opt_r[li+1]]
             dist = {src: 0}; par = {}; pq = [(0, src)]
@@ -380,26 +421,29 @@ def main():
                 path, cur = [dst], dst
                 while cur != src: cur = par[cur]; path.append(cur)
                 path.reverse()
-                ax.plot([p[1] for p in path], [p[0] for p in path], color="#38d6e8", lw=1.4, ls="--", zorder=7)
+                ax.plot([p[1] for p in path], [p[0] for p in path], color="#38d6e8", lw=.65, ls="--", alpha=.5, zorder=7)
             else:  # disconnected component: labelled proxy leg
                 ax.plot([nodes[opt_r[li]][1], nodes[opt_r[li+1]][1]],
                         [nodes[opt_r[li]][0], nodes[opt_r[li+1]][0]], color="#ffb454", lw=1.0, ls=":", zorder=7)
         for i, e in enumerate(top[:5], 1):
+            if not (VIEW[0] < e["centroid"][1] < VIEW[1] and VIEW[2] < e["centroid"][0] < VIEW[3]): continue
             ax.scatter([e["centroid"][1]], [e["centroid"][0]], s=90, fc="#f87171", ec="white", zorder=8)
             ax.text(e["centroid"][1], e["centroid"][0], str(i), color="white", fontsize=7,
                     ha="center", va="center", weight="bold", zorder=9)
         seen = []
-        for p in sorted(places, key=lambda p: -len(p["name"]))[:14]:
+        for p in sorted([q for q in places if VIEW[0]+.01 < q["lon"] < VIEW[1]-.02 and VIEW[2]+.005 < q["lat"] < VIEW[3]-.005], key=lambda p: -len(p["name"]))[:14]:
             if any(abs(p["lon"]-q[0]) < .02 and abs(p["lat"]-q[1]) < .008 for q in seen): continue
             seen.append((p["lon"], p["lat"]))
             ax.text(p["lon"], p["lat"], p["name"], color="#d9e6f0" if dark else "#E8DFD0",
                     fontsize=7.5, ha="center", zorder=9)
-        ax.annotate("", xy=(VIEW[1]-.008, VIEW[3]-.004), xytext=(VIEW[1]-.008, VIEW[3]-.009),
+        _nx=VIEW[1]-(VIEW[1]-VIEW[0])*.025; _ny=VIEW[3]-(VIEW[3]-VIEW[2])*.03
+        ax.annotate("", xy=(_nx,_ny), xytext=(_nx,_ny-(VIEW[3]-VIEW[2])*.045),
                     arrowprops=dict(color="white", lw=1.2), zorder=9)
-        ax.text(VIEW[1]-.008, VIEW[3]-.0025, "N", color="white", fontsize=9, ha="center", weight="bold", zorder=9)
+        ax.text(_nx, _ny+(VIEW[3]-VIEW[2])*.012, "N", color="white", fontsize=9, ha="center", weight="bold", zorder=9)
         km2 = 2/(111.32*math.cos(math.radians(LAT)))
-        ax.plot([VIEW[0]+.01, VIEW[0]+.01+km2], [VIEW[2]+.006]*2, color="white", lw=2.5, zorder=9)
-        ax.text(VIEW[0]+.01, VIEW[2]+.009, "0        2 km", color="white", fontsize=7,
+        _sx=VIEW[0]+(VIEW[1]-VIEW[0])*.03; _sy=VIEW[2]+(VIEW[3]-VIEW[2])*.035
+        ax.plot([_sx,_sx+km2], [_sy]*2, color="white", lw=2.5, zorder=9)
+        ax.text(_sx+km2/2, _sy+(VIEW[3]-VIEW[2])*.018, "2 km", color="white", fontsize=7, ha="center",
                 family="DejaVu Sans Mono", zorder=9)
 
     # ---- telemetry plate ----
@@ -430,14 +474,20 @@ def main():
         rows.append((f"{'HIT ' if hit else 'MISS' if hit is False else '????'} {name}: {val}",
                      AM if hit else GR if hit is False else RD))
     lines(p1, rows, dy=6.2, fs=7.8)
-    p2 = panel([.59, .475, .402, .21], "02 TOP READINESS EDGES (LOCKED SCORE)")
+    p2 = panel([.59, .475, .402, .21], "02 TOP EDGES MAIN + INNER LANES (V3)")
     rows = [(" # score road            AADT  acc win br  km/h  len  DTM", MUT)]
-    for i, e in enumerate(top, 1):
+    for i, e in enumerate(top[:5], 1):
         nm = (f"{e['ref'] or ''} {e['name'] or e['highway']}").strip()[:20]
         rows.append((f"{i:2} {e['score']:5.1f} {nm:20} {e['aadt_max']:6} {e['accidents']:4} {e['acc_winter']:3} "
                      f"{e['bridges_nvdb']:2} {e['speed_nvdb']:4} {e['length_m']/1000:4.1f} "
                      f"{e['height_m'] if e['height_m'] is not None else '-'}", TXT))
-    lines(p2, rows, dy=6.4, fs=7.6)
+    rows.append(("inner-vehicle (residential/service) inner_score:", CY))
+    for e in top_inner[:3]:
+        rows.append((f"  {e['inner_score']:5.1f} {(e['name'] or e['highway'])[:22]:22} {e['highway']:12} acc{e['accidents']} {e['length_m']:.0f}m", TXT))
+    rows.append(("pedestrian lanes = streeing candidates (dotted violet):", CY))
+    for e in top_ped[:2]:
+        rows.append((f"  {e['inner_score']:5.1f} {(e['name'] or e['highway'])[:22]:22} {e['highway']:12} {e['length_m']:.0f}m", TXT))
+    lines(p2, rows, dy=5.4, fs=7.4)
     p3 = panel([.59, .255, .402, .21], "03 PARAMS FETCHED / PARTIAL / MISSING")
     lines(p3, [(f"{st:8} {nm:26} {note}", GR if st == "FETCHED" else AM if st in ("PARTIAL","DERIVED","SCENARIO") else RD)
                for nm, st, note in params], dy=5.0, fs=7.4)
@@ -486,10 +536,13 @@ def main():
            "top_edges": [{k: e[k] for k in ("osm_id","ref","name","highway","score","aadt_max",
                           "accidents","acc_winter","bridges_nvdb","speed_nvdb","length_m","height_m","centroid")}
                          for e in top],
-           "solver": solver, "provenance": prov}
+           "top_inner_vehicle": [{k:e[k] for k in ("osm_id","name","highway","inner_score","accidents","length_m","centroid")} for e in top_inner],
+           "top_pedestrian_lanes": [{k:e[k] for k in ("osm_id","name","highway","inner_score","length_m","centroid")} for e in top_ped],
+           "by_highway_class": by_class, "solver": solver, "provenance": prov}
     json.dump(out, open(f"{a.out}/{slug}-data.json", "w"), indent=1, ensure_ascii=False)
     feats = [{"type": "Feature", "properties": {"layer": "road_edge", "osm_id": e["osm_id"],
-              "ref": e["ref"], "name": e["name"], "score": e["score"], "aadt_max": e["aadt_max"],
+              "ref": e["ref"], "name": e["name"], "highway": e["highway"], "lane_kind": e["lane_kind"],
+              "score": e["score"], "inner_score": e["inner_score"], "aadt_max": e["aadt_max"],
               "accidents": e["accidents"], "length_m": e["length_m"]},
               "geometry": {"type": "LineString", "coordinates": [[p[1], p[0]] for p in e["geom"]]}} for e in edges]
     feats += [{"type": "Feature", "properties": {"layer": "building", "height_m": b["height_m"],

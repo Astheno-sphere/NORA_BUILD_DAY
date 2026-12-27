@@ -54,3 +54,9 @@ coastline land-mask map. Outputs `<slug>-telemetry.png`, `<slug>-abhinav.png`,
 originals: `kristiansund_telemetry.py`, `kristiansund_abhinav_poster.py`,
 `kristiansund_solver.py`. Prompt for an LLM/agent: `docs/NORA-PLAYBOOK-PROMPT.md`
 sections 13-15 (solver layer, formatting whipster, reproduce elsewhere).
+
+## V3 inner roads/lanes + city typing
+See docs/NORA-PLAYBOOK-PROMPT.md section 16 for copy-paste commands per
+city (Alesund/Molde/Kristiansund/Averoy/Oslo/Bodo + any-place shape).
+Inner vehicle + pedestrian lanes fetched/scored/rendered/tabled; solver
+45 main + 15 inner-vehicle; pedestrian = streeing, not VRP.
