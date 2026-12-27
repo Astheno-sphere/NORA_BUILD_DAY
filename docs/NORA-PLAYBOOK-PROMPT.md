@@ -303,3 +303,7 @@ Files: plate / poster / HTML / GeoJSON / JSON / script (exact paths)
 Whipster: FAIL rounds [...] -> PASS; human pixel verdict pending
 Authority: software check only — not dispatch / not field approval
 ```
+
+
+## v2 mandatory
+Run panels 05-08 + QGIS/PostGIS/momepy, exhaustive params checklist on screen (FETCHED/DERIVED/PARTIAL/MISSING/NOT RUN). Whipster FAIL if absent or identity lost.

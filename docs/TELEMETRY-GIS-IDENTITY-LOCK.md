@@ -129,3 +129,7 @@ PASS is floor only; Arshad pixel verdict decides.
 Place name, kommune, bbox/view, centre MET point, inset centre,
 scale-bar length, label de-collide distances, road ref prefix in table
 (E/F/Kv as fetched). Everything else identical.
+
+
+## v2 (2026-12-27) — panels 05-08 + GIS tools
+Panels 01-04 unchanged. Add 05 POLICY LAB, 06 SURFACE, 07 FLEET+ROUTE AUDIT, 08 MASS-BASELINE-EVIDENCE, header G0-G6/RUN_ID strip, QGIS/PostGIS/momepy panel. Exhaustive checklist: docs/EXHAUSTIVE-PARAMS-CHECKLIST.md. Abhinav: second policy/frontier poster, never cram. No lost features: buildings/heights, coastline, triggers, top edges, provenance remain.
